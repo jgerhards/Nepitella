@@ -56,6 +56,10 @@ const fmt = (s) =>
         '">' +
         u +
         "</a>",
+    )
+    .replace(
+      /!\[photo\]\(([0-9a-f-]{36})\)/g,
+      '<img class="inlinePhoto" alt="Pasted recipe photo" src="/inline/$1/">',
     );
 let state,
   current,
@@ -92,10 +96,11 @@ async function post(action, fields = {}) {
 window.onunhandledrejection = (e) =>
   (el("alert").textContent = e.reason.message);
 window.onbeforeunload = (e) => {
-  if (dirty || saving) e.preventDefault();
+  if (dirty || saving || uploads) e.preventDefault();
 };
 function leave() {
-  if (saving || (dirty && !confirm("Discard unsaved changes?"))) return false;
+  if (uploads || saving || (dirty && !confirm("Discard unsaved changes?")))
+    return false;
   clearTimeout(autosave);
   editing = dirty = false;
   app.oninput = null;
@@ -189,24 +194,7 @@ async function manage() {
     "<h1>Management</h1>" +
     (state.review ? btn("Show hidden recipes", "hiddenRecipes()") : "") +
     "<div id=hiddenRows></div><section><h2>Templates</h2>" +
-    input("name", "Template name") +
-    area(
-      "fields",
-      "One field per line · Name | list, bullets or text | Description",
-      "Cooking notes | bullets | Equipment and oven settings\nPreparation | list | Ordered steps with amounts",
-    ) +
-    btn("Save new version", "saveFormat()", true) +
-    state.formats
-      .filter((f) => f.current)
-      .map(
-        (f) =>
-          "<p>" +
-          esc(f.name) +
-          " " +
-          btn("Copy transcription prompt", "copyPrompt(" + f.id + ")") +
-          "</p>",
-      )
-      .join("") +
+    templatePanel() +
     "</section>" +
     (state.manager
       ? "<section><h2>Accounts</h2>" +
@@ -227,6 +215,7 @@ async function manage() {
         btn("Create account", "account()") +
         "<div id=account></div></section>"
       : "");
+  openTemplate("");
 }
 async function hiddenRecipes() {
   if (!confirm("Show hidden recipes? You might spoil a surprise.")) return;
@@ -275,17 +264,293 @@ async function saveAccount(id) {
   state = await post("load");
   manage();
 }
+const classic = [
+  {
+    name: "Cooking notes",
+    type: "bullets",
+    description: "Equipment and oven settings",
+  },
+  {
+    name: "Preparation",
+    type: "list",
+    description:
+      "One step per line. Use Tab twice to complete an ingredient and amount.",
+  },
+];
+const types = {
+  text: "Free text",
+  bullets: "Bullet points",
+  list: "Numbered list",
+};
+function schema(id) {
+  const raw = state.formats.find((f) => f.id == id)?.fields;
+  if (!raw) return classic;
+  if (raw.trim().startsWith("[")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {}
+  }
+  return lines(raw).map((line) => {
+    const [name, type, ...description] = line.split("|").map((v) => v.trim());
+    return {
+      name,
+      type: Object.hasOwn(types, type) ? type : "text",
+      description: description.join(" | "),
+    };
+  });
+}
+function templateOptions(selected) {
+  return state.formats
+    .filter((f) => f.current || f.id === selected)
+    .map(
+      (f) =>
+        '<option value="' +
+        f.id +
+        '" ' +
+        (f.id === selected ? "selected" : "") +
+        ">" +
+        esc(f.name) +
+        "</option>",
+    )
+    .join("");
+}
+function templatePanel() {
+  return (
+    '<div class=row><select aria-label="Select template" id=templateChoice onchange="openTemplate(this.value)"><option value="">New template</option>' +
+    templateOptions() +
+    "</select>" +
+    btn("+ New template", 'openTemplate("")') +
+    "</div><div id=templateEditor></div>"
+  );
+}
+function openTemplate(id) {
+  const f = state.formats.find((x) => x.id == id);
+  el("templateChoice").value = id;
+  el("templateEditor").innerHTML =
+    input("name", "Template name", f?.name) +
+    '<div id=templateRows></div><div class=row style="margin-top:16px">' +
+    btn("+ Add field", "addField()") +
+    btn(f ? "Save new version" : "Create template", "saveFormat()", true) +
+    (f ? btn("Copy transcription prompt", "copyPrompt(" + f.id + ")") : "") +
+    "</div>";
+  schema(id).forEach(addField);
+}
+let dragged;
+function addField(field = { name: "", type: "text", description: "" }) {
+  const row = document.createElement("div");
+  row.className = "templateRow";
+  row.innerHTML =
+    '<span class=handle title="Drag to reorder" draggable=true>⠿</span><label>Name<input value="' +
+    esc(field.name) +
+    '"></label><label>Type<select>' +
+    Object.entries(types)
+      .map(
+        ([k, v]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (k === field.type ? "selected" : "") +
+          ">" +
+          v +
+          "</option>",
+      )
+      .join("") +
+    "</select></label><label>Description<textarea>" +
+    esc(field.description) +
+    '</textarea></label><div class=row><button title="Move up">↑</button><button title="Move down">↓</button><button title="Remove field">Remove</button></div>';
+  const [up, down, remove] = row.querySelectorAll("button");
+  up.onclick = () => row.previousElementSibling?.before(row);
+  down.onclick = () => row.nextElementSibling?.after(row);
+  remove.onclick = () => row.remove();
+  row.ondragstart = (e) => {
+    dragged = row;
+    e.dataTransfer.setData("text/plain", "field");
+    e.dataTransfer.effectAllowed = "move";
+  };
+  row.ondragend = () => {
+    dragged = null;
+    row.classList.remove("over");
+  };
+  row.ondragover = (e) => {
+    if (dragged && dragged !== row) {
+      e.preventDefault();
+      row.classList.add("over");
+    }
+  };
+  row.ondragleave = () => row.classList.remove("over");
+  row.ondrop = (e) => {
+    e.preventDefault();
+    row.classList.remove("over");
+    if (!dragged || dragged === row) return;
+    if (dragged.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)
+      row.after(dragged);
+    else row.before(dragged);
+  };
+  el("templateRows").append(row);
+}
 async function saveFormat() {
-  if (!val("name").trim()) return;
-  await post("format", { name: val("name"), fields: val("fields") });
+  const rows = [...el("templateRows").children].map((row) => ({
+    name: row.querySelector("input").value.trim(),
+    type: row.querySelector("select").value,
+    description: row.querySelector("textarea").value,
+  }));
+  const saved = await post("format", {
+    id: val("templateChoice"),
+    name: val("name"),
+    fields: JSON.stringify(rows),
+  });
   state = await post("load");
-  manage();
+  await manage();
+  openTemplate(saved.id);
+}
+function sections(d) {
+  if (!d.sections) return [];
+  try {
+    const data = JSON.parse(d.sections);
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+function drawSections(d = {}) {
+  const previous = sections(d);
+  const rows = previous.length ? previous : schema(val("form"));
+  let hasNotes = false,
+    hasSteps = false;
+  el("recipeSections").innerHTML = rows
+    .map((row, i) => {
+      const numbered = row.type === "list";
+      const fallback =
+        numbered && !hasSteps
+          ? d.steps
+          : row.type === "bullets" && !hasNotes
+            ? d.notes
+            : "";
+      if (numbered) hasSteps = true;
+      if (row.type === "bullets") hasNotes = true;
+      const key = "section" + i;
+      return (
+        "<div class=sectionField><h2>" +
+        esc(row.name) +
+        "</h2><small>" +
+        esc(types[row.type]) +
+        "</small><div class=row>" +
+        btn(
+          "↶ Undo",
+          "el('" + key + "').focus();document.execCommand('undo')",
+        ) +
+        btn(
+          "↷ Redo",
+          "el('" + key + "').focus();document.execCommand('redo')",
+        ) +
+        btn("Bold", "bold('" + key + "')") +
+        "</div>" +
+        area(key, row.description, row.value ?? fallback) +
+        "</div>"
+      );
+    })
+    .join("");
+  el("recipeSections").rows = rows;
+  rows.forEach((row, i) => {
+    el("section" + i).rows = row.type === "list" ? 7 : 3;
+  });
+  if (!previous.length) {
+    if (!hasNotes && d.notes) el("extras").value += "\n" + d.notes;
+    if (!hasSteps && d.steps) el("extras").value += "\n" + d.steps;
+  }
+}
+function sectionData() {
+  return el("recipeSections").rows.map((f, i) => ({
+    ...f,
+    value: val("section" + i),
+  }));
+}
+let uploads = 0;
+async function pastePhoto(e) {
+  const image = Array.from(e.clipboardData.files).find((file) =>
+    file.type.startsWith("image/"),
+  );
+  const target = e.target;
+  if (!editing || !image || target.tagName !== "TEXTAREA") return;
+  e.preventDefault();
+  const start = target.selectionStart,
+    end = target.selectionEnd;
+  const original = target.value;
+  uploads++;
+  el("status").textContent = "Adding image…";
+  try {
+    const { token } = await post("paste", { image });
+    if (!target.isConnected) return;
+    const marker = " ![photo](" + token + ") ";
+    if (original === target.value)
+      target.setRangeText(marker, start, end, "end");
+    else
+      target.setRangeText(
+        marker,
+        target.selectionStart,
+        target.selectionStart,
+        "end",
+      );
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+  } finally {
+    uploads--;
+    if (el("status")) el("status").textContent = "";
+  }
+}
+app.addEventListener("paste", pastePhoto);
+function previews() {
+  app.querySelectorAll("textarea").forEach((t) => {
+    const key = t.id + "Preview";
+    if (!el(key))
+      t.parentElement.insertAdjacentHTML(
+        "afterend",
+        '<div class=preview id="' + key + '"></div>',
+      );
+    if (el(key).source !== t.value) {
+      el(key).source = t.value;
+      el(key).innerHTML = t.value.includes("![photo](") ? fmt(t.value) : "";
+    }
+  });
+}
+function renderSections(d) {
+  let index = 0;
+  return sections(d)
+    .map((row) => {
+      if (!row.value?.trim()) return "";
+      const title = "<h2>" + esc(row.name) + "</h2>";
+      if (row.type === "text")
+        return title + "<pre>" + fmt(row.value) + "</pre>";
+      if (row.type === "bullets")
+        return (
+          title +
+          "<ul>" +
+          lines(row.value)
+            .map((x) => "<li>" + fmt(x) + "</li>")
+            .join("") +
+          "</ul>"
+        );
+      const first = index;
+      index += lines(row.value).length;
+      const entries = plan.steps.filter(
+        (s) => s.index >= first && s.index < index,
+      );
+      return !entries.length || plan.issues.length
+        ? ""
+        : title +
+            "<ol>" +
+            entries.map((s) => "<li>" + stepText(s) + "</li>").join("") +
+            "</ol>";
+    })
+    .join("");
 }
 async function copyPrompt(id) {
   const f = state.formats.find((x) => x.id === id);
   await navigator.clipboard.writeText(
     "Transcribe the supplied recipe in its original language. Preserve quantities, timings and temperatures. Flag uncertainties. Include title, portions, ingredients and these sections:\n" +
-      f.fields +
+      schema(id)
+        .map((f) => f.name + " (" + types[f.type] + "): " + f.description)
+        .join("\n") +
       "\nUse one step per line, ingredient **(250 g)** per allocation. Repeated mentions need no quantity. Use **bold** and leave *literal* unchanged.",
   );
 }
@@ -296,8 +561,7 @@ const fields = [
   "tags",
   "language",
   "ingredients",
-  "notes",
-  "steps",
+
   "variations",
   "comments",
   "editorial",
@@ -307,7 +571,15 @@ const fields = [
   "links",
 ];
 function documentData() {
-  return Object.fromEntries(fields.map((k) => [k, val(k)]));
+  const rows = sectionData();
+  return {
+    ...Object.fromEntries(fields.map((k) => [k, val(k)])),
+    sections: JSON.stringify(rows),
+    steps: rows
+      .filter((r) => r.type === "list")
+      .map((r) => r.value)
+      .join("\n"),
+  };
 }
 function toggleLayout() {
   el("layout").classList.toggle("split");
@@ -353,31 +625,21 @@ function edit(id) {
       "One per line · Name | quantity | unit | exact, whole, up or fixed | group | alias",
       d.ingredients,
     ) +
-    "<small>Leave quantity blank to infer from steps. Example: Flour (Type 405) | | g | exact | Dough | flour</small><h3>Total required</h3><div id=total></div></section><section><h2>Cooking notes</h2>" +
-    area("notes", "One bullet per line", d.notes) +
-    "<h2>Preparation</h2><div class=row>" +
-    btn("↶ Undo", "el('steps').focus();document.execCommand('undo')") +
-    btn("↷ Redo", "el('steps').focus();document.execCommand('redo')") +
-    btn("Bold", "bold()") +
-    "</div>" +
-    area(
-      "steps",
-      "One step per line · Mix flour (250 g). Use Tab twice to complete an ingredient and amount.",
-      d.steps,
-    ) +
+    "<small>Leave quantity blank to infer from steps. Example: Flour (Type 405) | | g | exact | Dough | flour</small><h3>Total required</h3><div id=total></div></section><section><div id=recipeSections></div>" +
     area(
       "variations",
       "Variation names, one per line. Prefix steps with [Cocoa] or [multiple] for a split.",
       d.variations,
     ) +
-    "</section></div><details><summary>Notes, image, translations and template fields</summary>" +
-    area("comments", "Cooking comments", d.comments) +
-    area("editorial", "Editor only", d.editorial) +
+    "</section></div><div class=grid><section><h2>Cooking comments</h2>" +
+    area("comments", "Visible while cooking", d.comments) +
+    "</section><section><h2>Editing comments</h2>" +
+    area("editorial", "Maintainers only", d.editorial) +
+    "</section></div><details><summary>Photo, links and translations</summary>" +
     input("image", "Photo", "", "file") +
     input("caption", "Caption", d.caption) +
     input("links", "Related recipe IDs, comma separated", d.links) +
     area("translations", "Manual translations", d.translations) +
-    "<pre id=description></pre>" +
     area("extras", "Additional sections", d.extras) +
     '</details><div id=issues></div><div class="row bar"><span id=status></span>' +
     btn("Check", "validate()") +
@@ -385,13 +647,25 @@ function edit(id) {
     btn("Publish", "save(true)", true) +
     btn("Export", "download(documentData())") +
     "</div>";
-  el("steps").rows = 9;
+  drawSections(d);
+  let selected = val("form");
+  el("form").onchange = () => {
+    if (
+      sectionData().some((f) => f.value.trim()) &&
+      !confirm("Changing template clears the current section text. Continue?")
+    ) {
+      el("form").value = selected;
+      return;
+    }
+    selected = val("form");
+    drawSections();
+    app.oninput();
+  };
   el("ingredients").rows = 6;
   function preview() {
     const preview = calculate(documentData());
     el("total").innerHTML = preview.list + esc(preview.issues.join(", "));
-    el("description").textContent =
-      state.formats.find((x) => x.id == val("form"))?.fields || "";
+    previews();
   }
   preview();
   app.oninput = () => {
@@ -405,11 +679,11 @@ function edit(id) {
       e.preventDefault();
       save(false);
     }
-    if (e.target.id === "steps" && e.key === "Tab") complete(e);
+    if (e.target.id.startsWith("section") && e.key === "Tab") complete(e);
   };
 }
-function bold() {
-  const t = el("steps");
+function bold(id) {
+  const t = el(id);
   t.focus();
   document.execCommand(
     "insertText",
@@ -438,7 +712,14 @@ function complete(e) {
   }
 }
 function validate() {
-  const problems = ["title", "steps", "ingredients", "base"].filter((k) =>
+  const problems = [
+    "title",
+    "ingredients",
+    "base",
+    ...sectionData().flatMap((f, i) =>
+      f.type === "list" ? ["section" + i] : [],
+    ),
+  ].filter((k) =>
     k === "base"
       ? !(+val(k) > 0)
       : k === "ingredients"
@@ -446,7 +727,14 @@ function validate() {
         : !val(k).trim(),
   );
   if (calculate(documentData()).issues.length) problems.push("ingredients");
-  for (const k of ["title", "steps", "ingredients", "base"])
+  for (const k of [
+    "title",
+    "ingredients",
+    "base",
+    ...sectionData().flatMap((f, i) =>
+      f.type === "list" ? ["section" + i] : [],
+    ),
+  ])
     el(k).classList.toggle("warn", problems.includes(k));
   el("issues").innerHTML =
     problems
@@ -455,6 +743,10 @@ function validate() {
   return problems.length === 0;
 }
 async function save(publish) {
+  if (uploads) {
+    el("status").textContent = "Wait for the image to finish uploading";
+    return;
+  }
   if (saving || !editing) return;
   if (publish && !validate() && !confirm("Save with formatting warnings?"))
     return;
@@ -621,14 +913,15 @@ function read(id) {
     (current.image
       ? '<img src="/photo/' + id + '/"><small>' + esc(d.caption) + "</small>"
       : "") +
-    (d.notes
-      ? "<h2>Cooking notes</h2><ul>" +
-        lines(d.notes)
-          .map((x) => "<li>" + fmt(x) + "</li>")
-          .join("") +
-        "</ul>"
-      : "") +
-    "<h2>Preparation</h2><ol id=instructions></ol><pre>" +
+    (sections(d).length
+      ? '<div id="renderedSections"></div><pre>'
+      : (d.notes
+          ? "<h2>Cooking notes</h2><ul>" +
+            lines(d.notes)
+              .map((x) => "<li>" + fmt(x) + "</li>")
+              .join("") +
+            "</ul>"
+          : "") + "<h2>Preparation</h2><ol id=instructions></ol><pre>") +
     fmt(d.comments) +
     "\n" +
     fmt(d.extras) +
@@ -664,9 +957,12 @@ function update() {
   el("amounts").innerHTML = plan.issues.length
     ? "Choose compatible portions or units for " + esc(plan.issues.join(", "))
     : plan.list;
-  el("instructions").innerHTML = plan.issues.length
-    ? ""
-    : plan.steps.map((s) => "<li>" + stepText(s) + "</li>").join("");
+  if (el("renderedSections"))
+    el("renderedSections").innerHTML = renderSections(d);
+  else
+    el("instructions").innerHTML = plan.issues.length
+      ? ""
+      : plan.steps.map((s) => "<li>" + stepText(s) + "</li>").join("");
   if (!el("guided").hidden) guide(step);
 }
 function stepText(s) {
@@ -823,6 +1119,7 @@ async function historyList() {
 function restore(i) {
   edit(current.id);
   for (const k of fields) el(k).value = historyData[i][k] || "";
-  el("steps").dispatchEvent(new Event("input", { bubbles: true }));
+  drawSections(historyData[i]);
+  el("title").dispatchEvent(new Event("input", { bubbles: true }));
 }
 library();

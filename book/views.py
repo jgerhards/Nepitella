@@ -1,19 +1,32 @@
-import base64, io, json, time, zlib, hashlib
-import pyotp, qrcode, jsonpatch
+import base64
+import hashlib
+import io
+import json
+import time
+import uuid
+import zlib
+
+import jsonpatch
+import pyotp
+import qrcode
 from cryptography.fernet import Fernet
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Q
-from django.http import JsonResponse, HttpResponse, FileResponse
-from django.shortcuts import render, redirect, get_object_or_404
+from django.http import FileResponse, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from .models import User, Preferences, Recipe, Format, Revision
+from PIL import Image
+
+from .models import Format, Preferences, Recipe, Revision, User
 
 cipher = Fernet(
     base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
@@ -44,7 +57,9 @@ def signin(r):
                     ).decode()
                     buf = io.BytesIO()
                     qrcode.make(
-                        pyotp.TOTP(secret).provisioning_uri(name, issuer_name="Nepitella")
+                        pyotp.TOTP(secret).provisioning_uri(
+                            name, issuer_name="Nepitella"
+                        )
                     ).save(buf, format="PNG")
                     context["qr"] = base64.b64encode(buf.getvalue()).decode()
                 tick = int(time.time() / 30)
@@ -89,17 +104,17 @@ def serialize(row, user):
     data = row.data.copy()
     if not user.is_staff:
         data.pop("editorial", None)
-    return dict(
-        data=data,
-        id=row.pk,
-        version=row.version,
-        private=row.private,
-        draft=row.draft,
-        owner=row.owner_id,
-        date=row.created.isoformat(),
-        form=row.form_id,
-        image=bool(row.image),
-    )
+    return {
+        "data": data,
+        "id": row.pk,
+        "version": row.version,
+        "private": row.private,
+        "draft": row.draft,
+        "owner": row.owner_id,
+        "date": row.created.isoformat(),
+        "form": row.form_id,
+        "image": bool(row.image),
+    }
 
 
 @login_required
@@ -122,6 +137,42 @@ def photo(r, pk):
     return FileResponse(row.image.open(), content_type="image/jpeg")
 
 
+def picture(upload):
+    if upload.size > 8000000:
+        raise ValueError
+    with Image.open(upload, formats=["JPEG", "PNG", "WEBP"]) as img:
+        if img.width * img.height > 20000000:
+            raise ValueError
+        img.thumbnail((1800, 1800))
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=88)
+        return ContentFile(buf.getvalue(), name="photo.jpg")
+
+
+@login_required
+@never_cache
+def inline_photo(r, token):
+    if r.user.is_staff and not r.session.get("verified"):
+        raise PermissionDenied
+    marker = f"![photo]({token})"
+    if not r.user.is_staff or str(token) not in r.session.get("uploads", []):
+        pref, _ = Preferences.objects.get_or_create(user=r.user)
+        rows = accessible(r.user, pref, r.session.get("review", 0) > time.time())
+        if not any(
+            marker in value
+            for row in rows.filter(data__icontains=str(token))
+            for key, value in row.data.items()
+            if key != "editorial" or r.user.is_staff
+        ):
+            raise PermissionDenied
+    try:
+        return FileResponse(
+            default_storage.open(f"inline/{token}.jpg"), content_type="image/jpeg"
+        )
+    except FileNotFoundError:
+        raise PermissionDenied
+
+
 @login_required
 @require_POST
 @transaction.atomic
@@ -140,16 +191,16 @@ def api(r):
         return ok
     if action == "load":
         return JsonResponse(
-            dict(
-                uid=user.pk,
-                staff=user.is_staff,
-                manager=manager,
-                review=review,
-                offset=pref.offset,
-                overrides=pref.overrides,
-                rows=[serialize(x, user) for x in rows.order_by("-id")],
-                formats=list(Format.objects.values()) if user.is_staff else [],
-                accounts=list(
+            {
+                "uid": user.pk,
+                "staff": user.is_staff,
+                "manager": manager,
+                "review": review,
+                "offset": pref.offset,
+                "overrides": pref.overrides,
+                "rows": [serialize(x, user) for x in rows.order_by("-id")],
+                "formats": list(Format.objects.values()) if user.is_staff else [],
+                "accounts": list(
                     User.objects.values(
                         "id",
                         "username",
@@ -162,7 +213,7 @@ def api(r):
                 )
                 if manager
                 else [],
-            )
+            }
         )
     if action == "timer":
         pref.offset = int(r.POST["offset"])
@@ -194,16 +245,61 @@ def api(r):
         account.save()
         Preferences.objects.update_or_create(
             user=account,
-            defaults=dict(
-                manager=account.is_staff and r.POST["manager"] == "yes",
-                review=account.is_staff and r.POST["review"] == "yes",
-            ),
+            defaults={
+                "manager": account.is_staff and r.POST["manager"] == "yes",
+                "review": account.is_staff and r.POST["review"] == "yes",
+            },
         )
         return ok
+    if action == "paste":
+        try:
+            photo_file = picture(r.FILES["image"])
+        except (KeyError, ValueError, OSError, Image.DecompressionBombError):
+            return HttpResponse(
+                "Use a JPEG, PNG or WebP under 8 MB and 20 megapixels.", status=400
+            )
+        token = str(uuid.uuid4())
+        default_storage.save(f"inline/{token}.jpg", photo_file)
+        r.session["uploads"] = (r.session.get("uploads", []) + [token])[-100:]
+        return JsonResponse({"token": token})
     if action == "format":
-        Format.objects.filter(name=r.POST["name"]).update(current=False)
-        Format.objects.create(name=r.POST["name"], fields=r.POST["fields"])
-        return ok
+        name = r.POST.get("name", "").strip()
+        try:
+            fields = json.loads(r.POST["fields"])
+            if (
+                not name
+                or len(name) > 100
+                or not isinstance(fields, list)
+                or not fields
+                or not all(
+                    isinstance(f, dict)
+                    and isinstance(f.get("name"), str)
+                    and f["name"].strip()
+                    and f.get("type") in ("text", "list", "bullets")
+                    and isinstance(f.get("description"), str)
+                    for f in fields
+                )
+            ):
+                raise ValueError
+        except (ValueError, KeyError):
+            return HttpResponse(
+                "Enter a template name and at least one named field.", status=400
+            )
+        previous = r.POST.get("id")
+        if previous:
+            old = get_object_or_404(
+                Format.objects.select_for_update(), pk=previous, current=True
+            )
+            old.current = False
+            old.save(update_fields=["current"])
+        if Format.objects.filter(current=True, name__iexact=name).exists():
+            transaction.set_rollback(True)
+            return HttpResponse(
+                "Choose the existing template to edit it or enter another name.",
+                status=409,
+            )
+        saved = Format.objects.create(name=name, fields=json.dumps(fields))
+        return JsonResponse({"id": saved.pk})
     if action == "history":
         row = get_object_or_404(rows, pk=r.POST["id"])
         doc = row.data
@@ -254,25 +350,15 @@ def api(r):
     if draft:
         row.image = draft.image
     if "image" in r.FILES:
-        from PIL import Image
-        from django.core.files.base import ContentFile
-
-        upload = r.FILES["image"]
-        if upload.size > 8000000:
-            raise PermissionDenied
         try:
-            img = Image.open(upload, formats=["JPEG", "PNG", "WEBP"])
-            if img.width * img.height > 20000000:
-                raise ValueError
-            img.thumbnail((1800, 1800))
-            buf = io.BytesIO()
-            img.convert("RGB").save(buf, "JPEG", quality=88)
-            row.image = ContentFile(buf.getvalue(), name="photo.jpg")
-        except (OSError, ValueError):
+            row.image = picture(r.FILES["image"])
+        except (OSError, ValueError, Image.DecompressionBombError):
             transaction.set_rollback(True)
             return HttpResponse("Invalid image", status=400)
     form = r.POST.get("form")
-    if form and str(row.form_id) != form:
+    if form == "":
+        row.form = None
+    elif form and str(row.form_id) != form:
         row.form = get_object_or_404(Format, pk=form, current=True)
     row.private = r.POST["private"] == "yes"
     row.draft = not publish
@@ -288,5 +374,6 @@ urlpatterns = [
     path("", home),
     path("login/", signin),
     path("api/", api),
+    path("inline/<uuid:token>/", inline_photo),
     path("photo/<int:pk>/", photo),
 ]

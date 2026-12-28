@@ -1,6 +1,9 @@
-import json, pyotp
+import json
+
+import pyotp
 from django.test import TestCase, override_settings
-from .models import User, Recipe
+
+from .models import Recipe, User
 from .views import cipher
 
 
@@ -29,7 +32,7 @@ class AccessTests(TestCase):
         self.assertEqual(self.api("review").status_code, 403)
 
     def test_enrollment_and_save(self):
-        auth = dict(username="writer", password="TemporaryPassword")
+        auth = {"username": "writer", "password": "TemporaryPassword"}
         self.client.post("/login/", auth, secure=True)
         secret = cipher.decrypt(
             self.client.session["setup_" + str(self.author.pk)].encode()
@@ -41,7 +44,7 @@ class AccessTests(TestCase):
             302,
         )
         self.assertEqual(self.client.get("/", secure=True).status_code, 200)
-        args = dict(data=json.dumps({"title": "test"}), private="no", publish="no")
+        args = {"data": json.dumps({"title": "test"}), "private": "no", "publish": "no"}
         row = self.api("save", **args).json()
         args.update(id=row["id"], version=row["version"], publish="yes")
         self.assertFalse(self.api("save", **args).json()["draft"])
@@ -59,3 +62,40 @@ class AccessTests(TestCase):
         self.assertEqual(
             self.api("history", id=row["id"]).json()["versions"][0]["title"], "test"
         )
+
+    @override_settings(
+        STORAGES={"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"}}
+    )
+    def test_templates_and_clipboard_permissions(self):
+        import io
+
+        from PIL import Image
+
+        from .models import Format, Preferences
+
+        self.client.force_login(self.author)
+        Preferences.objects.create(user=self.author, secret="enrolled")
+        session = self.client.session
+        session["verified"] = True
+        session.save()
+        fields = json.dumps(
+            [{"name": "Method", "type": "list", "description": "Steps"}]
+        )
+        first = self.api("format", name="Baking", fields=fields).json()["id"]
+        second = self.api("format", id=first, name="Baking", fields=fields).json()["id"]
+        self.assertFalse(Format.objects.get(pk=first).current)
+        buf = io.BytesIO()
+        Image.new("RGB", (20, 20)).save(buf, "PNG")
+        buf.seek(0)
+        token = self.api("paste", image=buf).json()["token"]
+        path = f"/inline/{token}/"
+        self.assertEqual(self.client.get(path, secure=True).status_code, 200)
+        doc = {"title": "Test", "editorial": f"![photo]({token})"}
+        row = self.api(
+            "save", form=second, data=json.dumps(doc), private="no", publish="yes"
+        ).json()
+        self.assertEqual(row["form"], second)
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.get(path, secure=True).status_code, 403)
+        Recipe.objects.filter(pk=row["id"]).update(data={"comments": doc["editorial"]})
+        self.assertEqual(self.client.get(path, secure=True).status_code, 200)
