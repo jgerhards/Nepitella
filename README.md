@@ -30,3 +30,7 @@ Create a template under Templates before writing a new recipe. Deleting a templa
 Ctrl+Z undoes changes across the recipe. Ctrl+Y or Ctrl+Shift+Z redoes them. The toolbar also works on touch devices. The most recent 500 operations are held in memory during the editing session, including through draft saves.
 
 When a parenthesized amount is complete, press Enter to apply bold formatting. Press Escape or continue typing to dismiss the suggestion. Use a second Enter for a new bullet or step.
+
+Use the compact toolbar or Ctrl+B, Ctrl+I, Ctrl+U and Ctrl+Shift+X for bold, italic, underline and strikethrough. The editor stores these as **bold**, __italic__, ++underline++ and ~~strikethrough~~. Single asterisks stay literal. Hover over the small i beside a section heading or focus it with the keyboard to read its type and description.
+
+Amounts recognized in numbered steps create ingredient rows automatically. They follow the sum of step allocations until the quantity is edited manually.

@@ -1,5 +1,10 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Italic: "Kursiv",
+  Underline: "Unterstreichen",
+  Strikethrough: "Durchstreichen",
+  "Text formatting": "Textformatierung",
+  "Recipe photo": "Rezeptfoto",
   "Bold? Enter to accept · Esc to dismiss":
     "Fett? Eingabe zum Übernehmen · Esc zum Verwerfen",
   "Cannot load original photo": "Originalfoto konnte nicht geladen werden",

@@ -44,23 +44,150 @@ const check = (id, label, on) =>
   esc(label) +
   "</label>";
 const yes = (id) => (el(id).checked ? "yes" : "no");
-const fmt = (s) =>
-  esc(s)
-    .replace(/\\\*\*/g, "&#42;&#42;")
-    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
-    .replace(
-      /https?:\/\/[^\s<]+/g,
-      (u) =>
-        '<a rel="noopener noreferrer" target="_blank" href="' +
-        u +
-        '">' +
-        u +
-        "</a>",
-    )
-    .replace(
-      /!\[photo\]\(([0-9a-f-]{36})\)/g,
-      '<img class="inlinePhoto" alt="Pasted recipe photo" src="/inline/$1/">',
+const styles = {
+  b: { marker: "**", tag: "strong", label: "Bold" },
+  i: { marker: "__", tag: "em", label: "Italic" },
+  u: { marker: "++", tag: "u", label: "Underline" },
+  s: { marker: "~~", tag: "s", label: "Strikethrough" },
+};
+function renderText(value, editingMode = false) {
+  let html = esc(value);
+  for (const { marker, tag } of Object.values(styles)) {
+    const delimiter = marker.replace(/[+*]/g, "\\$&");
+    const pattern = new RegExp(
+      "(?<!\\\\)" + delimiter + "([^\\n]+?)(?<!\\\\)" + delimiter,
+      "g",
     );
+    const edge = editingMode ? "<span>" + marker + "</span>" : "";
+    html = html.replace(
+      pattern,
+      (_, content) =>
+        edge + "<" + tag + ">" + content + "</" + tag + ">" + edge,
+    );
+  }
+  if (editingMode) return html;
+  return html
+    .replace(/\\(\*\*|__|\+\+|~~)/g, "$1")
+    .replace(
+      /!\[photo\]\(([0-9a-f-]{36})\)|https?:\/\/[^\s<]+/g,
+      (match, id) =>
+        id
+          ? '<img class="inlinePhoto" alt="' +
+            translate("Recipe photo") +
+            '" src="/inline/' +
+            id +
+            '/">'
+          : '<a rel="noopener noreferrer" target="_blank" href="' +
+            match +
+            '">' +
+            match +
+            "</a>",
+    );
+}
+const fmt = (value) => renderText(value);
+function formatBar(id) {
+  const buttons = Object.entries(styles)
+    .map(([key, style]) => {
+      const label = translate(style.label);
+      return (
+        '<button type="button" aria-label="' +
+        label +
+        '" title="' +
+        label +
+        '" onmousedown="event.preventDefault()" onclick="formatSelection(writingTarget(\'' +
+        id +
+        "'),'" +
+        key +
+        "')\"><" +
+        style.tag +
+        ">" +
+        key.toUpperCase() +
+        "</" +
+        style.tag +
+        "></button>"
+      );
+    })
+    .join("");
+  return (
+    '<div class="formatBar" role="group" aria-label="' +
+    translate("Text formatting") +
+    '">' +
+    buttons +
+    "</div>"
+  );
+}
+function formatSelection(field, key) {
+  const { marker } = styles[key];
+  const { value, selectionStart: start, selectionEnd: end } = field;
+  const selected = value.slice(start, end);
+  const surrounded =
+    start >= 2 &&
+    value.slice(start - 2, start) === marker &&
+    value.slice(end, end + 2) === marker;
+  const wrapped =
+    selected.length >= 4 &&
+    selected.startsWith(marker) &&
+    selected.endsWith(marker);
+  field.focus();
+  if (start === end && !surrounded) {
+    const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+    const before = value.slice(lineStart, start).split(marker);
+    const next = value.indexOf(marker, end);
+    if (
+      before.length % 2 === 0 &&
+      next >= end &&
+      !value.slice(end, next).includes("\n")
+    ) {
+      field.setSelectionRange(next + 2, next + 2);
+      return;
+    }
+  }
+  if (surrounded) {
+    field.setRangeText(selected, start - 2, end + 2, "select");
+  } else if (wrapped) {
+    field.setRangeText(selected.slice(2, -2), start, end, "select");
+  } else {
+    const result = selected
+      .split("\n")
+      .map((line) => (line || !selected ? marker + line + marker : ""))
+      .join("\n");
+    field.setRangeText(result, start, end, "end");
+    field.setSelectionRange(start + 2, start + result.length - 2);
+  }
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function fieldTitle(row) {
+  const message = [types[row.type], row.description]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    esc(row.name) +
+    ' <button type="button" class="fieldInfo" aria-label="' +
+    esc(message) +
+    '" onfocus="showFieldInfo(this)" onmouseenter="showFieldInfo(this)" onmouseleave="hideFieldInfo()" onblur="hideFieldInfo()" onclick="showFieldInfo(this)" onkeydown="if(event.key===\'Escape\')hideFieldInfo()">i</button>'
+  );
+}
+function hideFieldInfo() {
+  el("fieldHelp")?.remove();
+}
+function showFieldInfo(button) {
+  hideFieldInfo();
+  const tip = document.createElement("div");
+  tip.id = "fieldHelp";
+  tip.setAttribute("role", "tooltip");
+  tip.textContent = button.getAttribute("aria-label");
+  document.body.append(tip);
+  const bounds = button.getBoundingClientRect();
+  tip.style.left =
+    Math.max(8, Math.min(innerWidth - tip.offsetWidth - 12, bounds.left - 10)) +
+    "px";
+  tip.style.top =
+    (bounds.bottom + tip.offsetHeight + 12 < innerHeight
+      ? bounds.bottom + 6
+      : Math.max(8, bounds.top - tip.offsetHeight - 6)) + "px";
+}
+window.addEventListener("scroll", hideFieldInfo, true);
+window.addEventListener("resize", hideFieldInfo);
 let state,
   current,
   dirty = false,
@@ -111,6 +238,7 @@ function leave() {
   )
     return false;
   clearTimeout(autosave);
+  hideFieldInfo();
   dismissAmount();
   edits = [];
   editIndex = -1;
@@ -656,6 +784,8 @@ function sections(d) {
 function ingredientItem(item = {}) {
   const row = document.createElement("li");
   row.dataset.group = item.group || "";
+  row.dataset.inferred = item.inferred || "";
+  row.dataset.autoUnit = item.autoUnit ? "yes" : "";
   row.innerHTML =
     '<div class="ingredient"><input aria-label="' +
     translate("Ingredient name") +
@@ -703,6 +833,17 @@ function ingredientItem(item = {}) {
     translate("Remove ingredient") +
     '">×</button></div>';
   row.querySelector("select").value = item.policy || "";
+  const [name, quantity, unit, alias] = row.querySelectorAll("input");
+  quantity.oninput = () => {
+    if (row.dataset.inferred) row.dataset.inferred = "";
+  };
+  unit.oninput = () => {
+    row.dataset.autoUnit = "";
+  };
+  name.oninput = () => {
+    if (row.dataset.inferred && !alias.value)
+      alias.value = row.dataset.inferred;
+  };
   row.querySelector("button").onclick = () => {
     row.remove();
     if (!el("ingredients").children.length)
@@ -743,9 +884,71 @@ function ingredientData(raw = false) {
         alias,
         policy: row.querySelector("select").value,
         group: row.dataset.group,
+        ...(row.dataset.inferred
+          ? {
+              inferred: row.dataset.inferred,
+              autoUnit: row.dataset.autoUnit === "yes",
+            }
+          : {}),
       };
     })
     .filter((item) => raw || item.name || item.n || item.unit || item.alias);
+}
+function syncIngredients() {
+  const list = el("ingredients");
+  const existing = [...list.children];
+  const data = documentData();
+  const rows = ingredientData(true);
+  // Recompute auto amounts from the original allocations, never from a scaled preview.
+  data.ingredients = JSON.stringify(
+    rows.map((item) =>
+      item.inferred
+        ? { ...item, n: "", unit: item.autoUnit ? "" : item.unit }
+        : item,
+    ),
+  );
+  const calculated = calculate(data);
+  for (const item of calculated.items) {
+    if (item.rowIndex === undefined) {
+      const row = ingredientItem({
+        name: item.name,
+        unit: item.unit,
+        n: String(+item.used.toFixed(5)),
+        inferred: item.name,
+        autoUnit: true,
+      });
+      const empty = existing.find(
+        (node, i) =>
+          node.isConnected &&
+          !node.contains(document.activeElement) &&
+          !rows[i].name &&
+          !rows[i].unit &&
+          !rows[i].n &&
+          !rows[i].alias &&
+          !rows[i].policy,
+      );
+      if (empty) empty.replaceWith(row);
+      else list.append(row);
+      continue;
+    }
+    const row = existing[item.rowIndex];
+    if (!row.dataset.inferred) continue;
+    const [name, quantity, unit, alias] = row.querySelectorAll("input");
+    if (!item.allocated) {
+      if (
+        name.value === row.dataset.inferred &&
+        !alias.value &&
+        !row.querySelector("select").value &&
+        row.dataset.autoUnit
+      )
+        row.remove();
+      else row.dataset.inferred = "";
+      continue;
+    }
+    quantity.value = String(+item.used.toFixed(5));
+    if (row.dataset.autoUnit) unit.value = item.unit;
+  }
+  if (!list.children.length) list.append(ingredientItem());
 }
 function listItem(value) {
   const item = document.createElement("li");
@@ -782,32 +985,73 @@ function listItem(value) {
     target.setSelectionRange(caret, caret);
     t.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  function deleteBoundary(backward) {
+    const first = t.selectionStart === 0;
+    const last = t.selectionEnd === t.value.length;
+    const previous = item.previousElementSibling;
+    const next = item.nextElementSibling;
+    if (!previous && !next) return false;
+    const empty = !t.value.trim() || (first && last);
+    if (
+      !empty &&
+      (t.selectionStart !== t.selectionEnd ||
+        !(backward ? first && previous : last && next))
+    )
+      return false;
+    const left = backward ? previous : item;
+    const right = backward ? item : next;
+    let target, caret;
+    if (empty) {
+      const neighbor = (backward ? previous : next) || previous || next;
+      target = neighbor.querySelector("textarea");
+      caret = neighbor === previous ? target.value.length : 0;
+      item.remove();
+    } else {
+      target = left.querySelector("textarea");
+      caret = target.value.length;
+      target.value += right.querySelector("textarea").value;
+      right.remove();
+    }
+    target.focus();
+    target.setSelectionRange(caret, caret);
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
   t.onkeydown = (e) => {
     if (e.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       split(["", ""]);
     } else if (
-      e.key === "Backspace" &&
-      t.selectionEnd === 0 &&
-      item.previousElementSibling
+      (e.key === "Backspace" || e.key === "Delete") &&
+      deleteBoundary(e.key === "Backspace")
+    )
+      e.preventDefault();
+  };
+  t.addEventListener("beforeinput", (e) => {
+    if (e.isComposing || !e.cancelable) return;
+    if (
+      e.inputType === "insertLineBreak" ||
+      e.inputType === "insertParagraph"
     ) {
       e.preventDefault();
-      const prev = item.previousElementSibling.querySelector("textarea");
-      const caret = prev.value.length;
-      prev.value += t.value;
-      item.remove();
-      prev.focus();
-      prev.setSelectionRange(caret, caret);
-      prev.dispatchEvent(new Event("input", { bubbles: true }));
+      split(["", ""]);
     }
-  };
+    if (
+      ["deleteContentBackward", "deleteContentForward"].includes(e.inputType) &&
+      deleteBoundary(e.inputType === "deleteContentBackward")
+    )
+      e.preventDefault();
+  });
   t.onpaste = (e) => {
     const text = e.clipboardData.getData("text/plain");
-    if (text.includes("\n") && !e.clipboardData.files.length) {
-      e.preventDefault();
-      split(text.replaceAll("\r", "").split("\n"));
-    }
+    if (!/[\n\r\u2028\u2029]/.test(text) || e.clipboardData.files.length)
+      return;
+    e.preventDefault();
+    const parts = text
+      .split(/[\r\n\u2028\u2029]+/)
+      .filter((line) => line.trim());
+    if (parts.length) split(parts);
   };
   return item;
 }
@@ -835,7 +1079,7 @@ function drawList(key, row) {
 }
 function writingTarget(key) {
   const source = el(key);
-  const list = source.closest(".sectionField").querySelector(".autoList");
+  const list = source.closest(".sectionField")?.querySelector(".autoList");
   return list
     ? list.active?.isConnected
       ? list.active
@@ -845,12 +1089,8 @@ function writingTarget(key) {
 function imageField(row, key) {
   return (
     "<div class=sectionField><h2>" +
-    esc(row.name) +
-    "</h2><small>" +
-    translate("Images · ") +
-    "" +
-    esc(row.description) +
-    '</small><input type=hidden id="' +
+    fieldTitle(row) +
+    '</h2><input type=hidden id="' +
     key +
     '" value="' +
     esc(row.value) +
@@ -925,8 +1165,7 @@ function drawSections(d = {}) {
   }
   const panel = el("ingredientPanel");
   const ingredient = rows.find((f) => f.type === "ingredients");
-  panel.querySelector("h2").textContent = ingredient.name;
-  panel.querySelector(".description").textContent = ingredient.description;
+  panel.querySelector("h2").innerHTML = fieldTitle(ingredient);
   let hasNotes = false,
     hasSteps = false;
   el("recipeSections").innerHTML = rows
@@ -946,13 +1185,10 @@ function drawSections(d = {}) {
       const key = "section" + i;
       return (
         "<div class=sectionField><h2>" +
-        esc(row.name) +
-        "</h2><small>" +
-        esc(types[row.type]) +
-        "</small><div class=row>" +
-        btn(translate("Bold"), "bold('" + key + "')") +
-        "</div>" +
-        area(key, row.description, row.value ?? fallback) +
+        fieldTitle(row) +
+        "</h2>" +
+        formatBar(key) +
+        area(key, "", row.value ?? fallback) +
         "</div>"
       );
     })
@@ -962,6 +1198,7 @@ function drawSections(d = {}) {
   rows.forEach((row, i) => {
     const key = "section" + i;
     if (row.type === "ingredients") return;
+    el(key).setAttribute("aria-label", row.name);
     if (row.type === "images") {
       const drop = el(key).nextElementSibling;
       drop.querySelector("input").onchange = async (e) => {
@@ -1276,6 +1513,19 @@ function recipeKey(event) {
     restoreEdit(key === "y" || event.shiftKey ? 1 : -1);
     return;
   }
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    event.target.tagName === "TEXTAREA"
+  ) {
+    const style = event.shiftKey && key === "x" ? "s" : key;
+    if (["b", "i", "u"].includes(key) || (event.shiftKey && key === "x")) {
+      event.preventDefault();
+      event.stopPropagation();
+      formatSelection(event.target, style);
+      return;
+    }
+  }
   if (!amountHint) return;
   if (event.key === "Enter" || event.key === "Escape") {
     event.preventDefault();
@@ -1322,11 +1572,7 @@ function paintText(field) {
   const mirror = field.mirror;
   if (mirror.source === field.value) return;
   mirror.source = field.value;
-  mirror.innerHTML =
-    esc(field.value).replace(
-      /(?<!\\)\*\*([^\n]+?)\*\*/g,
-      "<span>**</span><strong>$1</strong><span>**</span>",
-    ) + "\n";
+  mirror.innerHTML = renderText(field.value, true) + "\n";
   mirror.scrollTop = field.scrollTop;
 }
 
@@ -1371,7 +1617,7 @@ function edit(id) {
     input("tags", translate("Tags"), d.tags) +
     '</div></section><div id=layout class="' +
     (localStorage.split === "yes" ? "split" : "") +
-    '"><section id="ingredientPanel" class="ingredientPanel"><h2></h2><small class="description"></small>' +
+    '"><section id="ingredientPanel" class="ingredientPanel"><h2></h2>' +
     '<ul class="ingredients" tabindex="-1" id="ingredients"></ul>' +
     btn(translate("+ Add ingredient"), "addIngredient()") +
     "<p><small>" +
@@ -1381,10 +1627,12 @@ function edit(id) {
     "</h3><div id=total></div></section><section><div id=recipeSections></div></section></div><div id=commentsLayout><section><h2>" +
     translate("Cooking comments") +
     "</h2>" +
+    formatBar("comments") +
     area("comments", translate("Visible while cooking"), d.comments) +
     "</section><section><h2>" +
     translate("Editing comments") +
     "</h2>" +
+    formatBar("editorial") +
     area("editorial", translate("Maintainers only"), d.editorial) +
     "</section></div><details><summary>" +
     translate("Photo, links and translations") +
@@ -1392,7 +1640,9 @@ function edit(id) {
     input("image", translate("Photo"), "", "file") +
     input("caption", translate("Caption"), d.caption) +
     input("links", translate("Related recipe IDs, comma separated"), d.links) +
+    formatBar("translations") +
     area("translations", translate("Manual translations"), d.translations) +
+    formatBar("extras") +
     area("extras", translate("Additional sections"), d.extras) +
     '</details><div id=issues></div><div class="row bar"><button id=undoRecipe onclick="restoreEdit(-1)">' +
     translate("↶ Undo") +
@@ -1424,6 +1674,7 @@ function edit(id) {
   };
   drawIngredients(d);
   function preview() {
+    syncIngredients();
     const preview = calculate(documentData());
     el("total").innerHTML = preview.list + esc(preview.issues.join(", "));
     app.querySelectorAll("textarea:not([hidden])").forEach(paintText);
@@ -1436,9 +1687,9 @@ function edit(id) {
       return;
     if (event?.target === el("image"))
       currentCover = el("image").files[0] || null;
+    preview();
     recordEdit(event);
     offerAmount(event);
-    preview();
     dirty = true;
     el("status").textContent = "";
     clearTimeout(autosave);
@@ -1452,15 +1703,6 @@ function edit(id) {
     if (e.target.matches(".sectionField textarea") && e.key === "Tab")
       complete(e);
   };
-}
-function bold(id) {
-  const t = writingTarget(id);
-  t.focus();
-  document.execCommand(
-    "insertText",
-    false,
-    "**" + t.value.slice(t.selectionStart, t.selectionEnd) + "**",
-  );
 }
 function complete(e) {
   const t = e.target,
@@ -1611,13 +1853,21 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
       if (key) aliases.set(key.toLowerCase(), item);
     return item;
   }
-  for (const item of parseIngredients(d.ingredients)) {
+  for (const [rowIndex, item] of parseIngredients(d.ingredients).entries()) {
     if (
       !item.name ||
       (item.n && (!Number.isFinite(Number(item.n)) || Number(item.n) < 0))
     )
       issues.push(item.name || translate("Missing ingredient name"));
-    else add(item.name, item.n, item.unit, item.policy, item.group, item.alias);
+    else
+      add(
+        item.name,
+        item.n,
+        item.unit,
+        item.policy,
+        item.group,
+        item.alias,
+      ).rowIndex = rowIndex;
   }
   const active = Object.values(choices).filter((x) => x > 0).length;
   const rounded = (item, n) => {

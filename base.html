@@ -47,4 +47,24 @@ header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{p
 .amountHint{background:var(--soft);border:1px solid var(--leaf);font-size:14px;color:var(--leaf);padding:6px 12px}
 .bar button:disabled{opacity:.45;cursor:default}
 @media(forced-colors:active){.writer .ink{display:none}.writer textarea{color:CanvasText}}
+
+.formatBar{display:inline-flex;gap:2px;align-items:center;padding:2px;border-radius:7px;background:var(--soft);margin:2px 6px 6px 0}
+.formatBar button{display:inline-grid;place-items:center;width:29px;height:28px;line-height:1;font-family:Georgia,serif;font-size:16px;padding:0;border:1px solid transparent;background:transparent;border-radius:5px}
+.formatBar button:hover,.formatBar button:focus-visible{background:var(--panel);border-color:var(--line)}
+.fieldInfo{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;line-height:1;font:bold 12px Georgia,serif;color:var(--leaf);border:1px solid currentColor;width:16px;height:16px;padding:0;border-radius:50%;margin:0 0 4px 2px}
+#fieldHelp{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--paper);max-width:min(310px,90vw);border-radius:8px;box-shadow:0 4px 14px #0002;padding:8px 12px;font-size:14px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
+
+main:has(#recipeSections){margin:22px auto}
+main:has(#recipeSections) h1{margin:10px 0 16px}
+main:has(#recipeSections) section,main:has(#recipeSections)>details{padding:16px;margin:9px 0}
+main:has(#recipeSections) h2{margin:2px 0 8px;font-size:26px}
+#layout.split:has(#recipeSections),#layout.split+#commentsLayout{gap:12px}
+#recipeSections .sectionField{margin-bottom:16px}
+#recipeSections .ingredientSlot>.ingredientPanel{padding:0;margin:0 0 16px}
+#recipeSections .autoList,#ingredients{margin:6px 0 10px}
+#ingredients li{margin:4px 0}
+#ingredients .ingredient input{margin:1px 0;padding:6px}
+#recipeSections .autoList .writer{margin:2px 0}
+main:has(#recipeSections) .grid{gap:10px}
+#commentsLayout section{margin-top:4px}
 </style><body><script>document.body.classList.toggle('dark',localStorage.theme==='dark'||(!localStorage.theme&&matchMedia('(prefers-color-scheme:dark)').matches))</script>
