@@ -127,6 +127,19 @@ function download(data, name = "nepitella.json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 const find = (id) => state.rows.find((x) => x.id === id);
+function renderNavigation() {
+  el("nav").innerHTML =
+    btn(translate("Recipes"), "library()") +
+    (state.staff
+      ? btn(translate("Drafts"), "library(true)") +
+        btn(translate("Templates"), "templates()") +
+        (state.manager || state.manageLanguages
+          ? btn(translate("Management"), "management()")
+          : "") +
+        btn(translate("+ New recipe"), "edit()", true)
+      : "") +
+    btn(translate("Preferences"), "preferences()");
+}
 async function landing() {
   await library(false, true);
 }
@@ -136,16 +149,9 @@ async function library(drafts = false, start = false) {
     await post("review", { show: "no" });
     reviewing = false;
   }
+  await languageSave;
   state = await post("load");
-  el("nav").innerHTML =
-    btn(translate("Recipes"), "library()") +
-    (state.staff
-      ? btn(translate("Drafts"), "library(true)") +
-        btn(translate("Templates"), "templates()") +
-        (state.manager ? btn(translate("Accounts"), "accounts()") : "") +
-        btn(translate("+ New recipe"), "edit()", true)
-      : "") +
-    btn(translate("Preferences"), "preferences()");
+  renderNavigation();
   if (start) {
     const recent = state.rows.filter((x) => !x.draft).slice(0, 6);
     app.innerHTML =
@@ -239,9 +245,32 @@ function cards(results) {
         "</h2>" +
         esc(x.data.tags) +
         (x.private ? translate(" · Private") : "") +
+        (x.draft
+          ? '<div style="margin-top:16px">' +
+            btn(
+              translate("Delete draft"),
+              "event.stopPropagation();deleteDraft(" + x.id + ")",
+            ) +
+            "</div>"
+          : "") +
         "</article>",
     )
     .join("");
+}
+async function deleteDraft(id) {
+  const draft = find(id);
+  if (
+    !draft?.draft ||
+    !confirm(
+      translate("Permanently delete this draft?") +
+        "\n" +
+        (draft.data.title || translate("Untitled draft")),
+    )
+  )
+    return;
+  await post("delete_draft", { id, version: draft.version });
+  state.rows = state.rows.filter((row) => row.id !== id);
+  if (el("mine")) search(true);
 }
 function templates() {
   if (!leave()) return;
@@ -253,9 +282,76 @@ function templates() {
     "</section>";
   openTemplate("");
 }
+function management() {
+  if (!leave()) return;
+  app.innerHTML =
+    "<h1>" +
+    translate("Management") +
+    "</h1><div class=grid>" +
+    (state.manager
+      ? "<section>" + btn(translate("Accounts"), "accounts()") + "</section>"
+      : "") +
+    (state.manageLanguages
+      ? "<section>" + btn(translate("Languages"), "languages()") + "</section>"
+      : "") +
+    "</div>";
+}
+function languages() {
+  if (!state.manageLanguages || !leave()) return;
+  app.innerHTML =
+    btn(translate("Management"), "management()") +
+    "<h1>" +
+    translate("Languages") +
+    "</h1><section><ul>" +
+    state.languages
+      .map((l) => "<li>" + esc(l.name) + " · " + esc(l.code) + "</li>")
+      .join("") +
+    "</ul><p>" +
+    translate(
+      "New languages use English interface text until translations are available.",
+    ) +
+    "</p>" +
+    input("languageName", translate("Language name")) +
+    input("languageCode", translate("Two-letter code")) +
+    btn(translate("Add language"), "addLanguage()", true) +
+    "</section>";
+}
+async function addLanguage() {
+  await post("add_language", {
+    code: val("languageCode"),
+    name: val("languageName"),
+  });
+  state = await post("load");
+  languages();
+}
+function languageOptions(selected, interfaceMode = false) {
+  const options = state.languages.map((l) => ({
+    value: interfaceMode ? l.code : l.name,
+    label:
+      l.name +
+      (interfaceMode && !["en", "de"].includes(l.code)
+        ? translate(" (English interface)")
+        : ""),
+  }));
+  if (selected && !options.some((o) => o.value === selected))
+    options.push({ value: selected, label: selected });
+  return options
+    .map(
+      (o) =>
+        '<option value="' +
+        esc(o.value) +
+        '" ' +
+        (selected === o.value ? "selected" : "") +
+        ">" +
+        esc(o.label) +
+        "</option>",
+    )
+    .join("");
+}
 function accounts() {
   if (!state.manager || !leave()) return;
   app.innerHTML =
+    btn(translate("Management"), "management()") +
     "<h1>" +
     translate("Accounts") +
     "</h1><section>" +
@@ -319,6 +415,11 @@ function account(id, readOnly = false) {
       a.is_superuser || a.preferences__manager,
     ) +
     check(
+      "manageLanguages",
+      translate("Manage languages"),
+      a.is_superuser || a.preferences__manage_languages,
+    ) +
+    check(
       "review",
       translate("Review hidden recipes"),
       a.is_superuser || a.preferences__review,
@@ -341,38 +442,28 @@ async function saveAccount(id) {
     role: val("role"),
     active: yes("active"),
     manager: yes("manager"),
+    manageLanguages: yes("manageLanguages"),
     review: yes("review"),
   });
   state = await post("load");
   accounts();
 }
-const ingredientField = {
-  type: "ingredients",
-  name: translate("Ingredients"),
-  description: "",
-};
-const classic = [
-  ingredientField,
-  {
-    name: translate("Cooking notes"),
-    type: "bullets",
-    description: translate("Equipment and oven settings"),
-  },
-  {
-    name: translate("Preparation"),
-    type: "list",
-    description: translate(
-      "One step per line. Use Tab twice to complete an ingredient and amount.",
-    ),
-  },
-];
-const types = {
-  ingredients: translate("Ingredients"),
-  text: translate("Free text"),
-  bullets: translate("Bullet points"),
-  list: translate("Numbered list"),
-  images: translate("Images"),
-};
+let ingredientField, types;
+function refreshTypes() {
+  ingredientField = {
+    type: "ingredients",
+    name: translate("Ingredients"),
+    description: "",
+  };
+  types = {
+    ingredients: translate("Ingredients"),
+    text: translate("Free text"),
+    bullets: translate("Bullet points"),
+    list: translate("Numbered list"),
+    images: translate("Images"),
+  };
+}
+refreshTypes();
 function withIngredients(rows) {
   return rows.some((row) => row.type === "ingredients")
     ? rows
@@ -383,7 +474,7 @@ function schema(id) {
 }
 function rawSchema(id) {
   const raw = state.formats.find((f) => f.id == id)?.fields;
-  if (!raw) return classic;
+  if (!raw) return [ingredientField];
   if (raw.trim().startsWith("[")) {
     try {
       const parsed = JSON.parse(raw);
@@ -427,6 +518,20 @@ function templatePanel() {
     "</div><div id=templateEditor></div>"
   );
 }
+async function deleteTemplate(id) {
+  const template = state.formats.find((f) => f.id === id);
+  if (
+    !confirm(
+      translate("Remove this template from new recipes?") +
+        "\n" +
+        template.name,
+    )
+  )
+    return;
+  await post("delete_template", { id });
+  state = await post("load");
+  templates();
+}
 function openTemplate(id) {
   const f = state.formats.find((x) => x.id == id);
   el("templateChoice").value = id;
@@ -440,7 +545,10 @@ function openTemplate(id) {
       true,
     ) +
     (f
-      ? btn(translate("Copy transcription prompt"), "copyPrompt(" + f.id + ")")
+      ? btn(
+          translate("Copy transcription prompt"),
+          "copyPrompt(" + f.id + ")",
+        ) + btn(translate("Delete template"), "deleteTemplate(" + f.id + ")")
       : "") +
     "</div>";
   schema(id).forEach(addField);
@@ -791,6 +899,20 @@ function drawSections(d = {}) {
   const rows = withIngredients(
     previous.length ? previous : schema(val("form")),
   );
+  if (!previous.length && !val("form")) {
+    if (d.notes)
+      rows.push({
+        type: "bullets",
+        name: translate("Cooking notes"),
+        description: "",
+      });
+    if (d.steps)
+      rows.push({
+        type: "list",
+        name: translate("Preparation"),
+        description: "",
+      });
+  }
   const panel = el("ingredientPanel");
   const ingredient = rows.find((f) => f.type === "ingredients");
   panel.querySelector("h2").textContent = ingredient.name;
@@ -1006,6 +1128,15 @@ function toggleLayout() {
 }
 function edit(id) {
   if (!leave()) return;
+  if (!id && !state.formats.some((f) => f.current)) {
+    app.innerHTML =
+      "<section><h2>" +
+      translate("Create a template first") +
+      "</h2>" +
+      btn(translate("+ New template"), "templates()", true) +
+      "</section>";
+    return;
+  }
   editing = true;
   current = find(id) || { data: {} };
   const d = current.data;
@@ -1015,31 +1146,23 @@ function edit(id) {
     "</h1><div class=row>" +
     btn(translate("Layout"), "toggleLayout()") +
     check("private", translate("Private"), current.private) +
-    '<select id=form><option value="">' +
-    translate("Classic") +
-    "</option>" +
-    state.formats
-      .filter((f) => f.current || f.id === current.form)
-      .map(
-        (f) =>
-          '<option value="' +
-          f.id +
-          '" ' +
-          (f.id === current.form ? "selected" : "") +
-          ">" +
-          esc(f.name) +
-          "</option>",
-      )
-      .join("") +
+    "<select id=form>" +
+    (id && !current.form
+      ? '<option value="">' + translate("Saved sections") + "</option>"
+      : "") +
+    templateOptions(current.form) +
     "</select></div><section>" +
     input("title", translate("Title"), d.title) +
     "<div class=grid>" +
     input("base", translate("Default portions"), d.base || 1, "number") +
-    input(
-      "language",
-      translate("Authored in"),
-      d.language || (german ? "Deutsch" : "English"),
+    "<label>" +
+    translate("Authored in") +
+    " <select id=language>" +
+    languageOptions(
+      d.language ||
+        state.languages.find((l) => l.code === state.language)?.name,
     ) +
+    "</select></label>" +
     input("category", translate("Categories · Cakes / Chocolate"), d.category) +
     input("tags", translate("Tags"), d.tags) +
     '</div></section><div id=layout class="' +
@@ -1558,34 +1681,62 @@ setInterval(() => {
 }, 500);
 function preferences() {
   if (!leave()) return;
+  renderPreferences(state.offset, localStorage.sound !== "off");
+}
+function renderPreferences(offset, sound) {
   app.innerHTML =
     "<h1>" +
     translate("Preferences") +
     "</h1><section>" +
     "<label>" +
     translate("Interface language") +
-    ' <select id="interfaceLanguage"><option value="en">English</option><option value="de" ' +
-    (state.language === "de" ? "selected" : "") +
-    ">Deutsch</option></select></label><p></p>" +
+    ' <select id="interfaceLanguage">' +
+    languageOptions(state.language, true) +
+    "</select></label><p></p>" +
     input(
       "offset",
       translate("Personal timer adjustment in seconds"),
-      state.offset,
+      offset,
       "number",
     ) +
-    check("sound", translate("Timer sound"), localStorage.sound !== "off") +
+    check("sound", translate("Timer sound"), sound) +
     btn(translate("Save"), "savePrefs()", true) +
     "</section>";
+  el("interfaceLanguage").onchange = (e) => changeLanguage(e.target.value);
+}
+let languageSave = Promise.resolve();
+function applyLanguage(language) {
+  state.language = language;
+  german = language === "de";
+  document.documentElement.lang = language;
+  refreshTypes();
+  renderNavigation();
+  el("themeButton").textContent = "◐ " + translate("Theme");
+  el("logoutButton").textContent = translate("Sign out");
+  if (el("interfaceLanguage")) {
+    renderPreferences(val("offset"), el("sound").checked);
+    el("interfaceLanguage").focus();
+  }
+}
+function changeLanguage(language) {
+  applyLanguage(language);
+  languageSave = languageSave
+    .then(() => post("language", { language }))
+    .catch(async (error) => {
+      showError(error.message);
+      if (state.language === language) {
+        const saved = await post("load");
+        if (state.language === language) applyLanguage(saved.language);
+      }
+    });
 }
 async function savePrefs() {
   localStorage.sound = yes("sound") === "yes" ? "on" : "off";
   await post("timer", {
-    language: val("interfaceLanguage"),
     offset: +val("offset"),
     overrides: JSON.stringify(state.overrides),
   });
-  if (state.language !== val("interfaceLanguage")) location.reload();
-  else library();
+  library();
 }
 let historyData;
 async function historyList() {

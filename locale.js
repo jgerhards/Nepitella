@@ -1,5 +1,28 @@
-const german = document.documentElement.lang === "de";
+let german = document.documentElement.lang === "de";
 const translations = {
+  Management: "Verwaltung",
+  Languages: "Sprachen",
+  "Manage languages": "Sprachen verwalten",
+  "Language name": "Sprachname",
+  "Two-letter code": "Zweistelliger Sprachcode",
+  "Add language": "Sprache hinzufügen",
+  "New languages use English interface text until translations are available.":
+    "Neue Sprachen verwenden englische Oberflächentexte, bis Übersetzungen verfügbar sind.",
+  " (English interface)": " (englische Oberfläche)",
+  "Enter a language name and a two-letter code.":
+    "Bitte Sprachname und zweistelligen Sprachcode eingeben.",
+  "Language already exists.": "Diese Sprache existiert bereits.",
+  "Delete template": "Vorlage löschen",
+  "Remove this template from new recipes?":
+    "Diese Vorlage für neue Rezepte entfernen?",
+  "Saved sections": "Gespeicherte Abschnitte",
+  "Create a template first": "Erstelle zuerst eine Vorlage",
+  "Delete draft": "Entwurf löschen",
+  "Permanently delete this draft?": "Diesen Entwurf endgültig löschen?",
+  "This draft has changed. Reopen Drafts before deleting it.":
+    "Der Entwurf hat sich geändert. Öffne die Entwürfe vor dem Löschen erneut.",
+  Theme: "Design",
+  "Sign out": "Abmelden",
   Recipes: "Rezepte",
   Drafts: "Entwürfe",
   Templates: "Vorlagen",
@@ -141,7 +164,7 @@ const translations = {
   "Click here and paste a photo or choose files":
     "Hier klicken und ein Bild einfügen oder Dateien auswählen",
   "Choose images": "Bilder auswählen",
-  Classic: "Klassisch",
+
   "Leave quantity blank to use the amounts in the steps.":
     "Menge leer lassen, um die Mengen aus den Schritten zu übernehmen.",
   "Total required": "Gesamtbedarf",

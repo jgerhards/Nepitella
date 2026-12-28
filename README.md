@@ -6,7 +6,7 @@ Open the configured HTTPS address over the existing VPN. For initial administrat
 ## Writing
 Use the ingredient rows to enter names, quantities, units, optional aliases and rounding. Omit an amount to use step totals. One step per line. Type flour (250 g) or flour **(250 g)**. Use the same unit throughout. Unqualified mentions add nothing. The current parser recognizes the word before a decimal amount. Check multiword names manually and give them a unique one-word alias. Press Enter to add a bullet or numbered step. Use an Images field to paste or select photos. Quantities are based on the default portion count. Check totals before cooking.
 
-Ctrl+S saves a draft. Publish updates the shared version. Open Accounts to create users or Templates to copy a template prompt. Export results downloads JSON for the current search. This omits photo bytes, revisions and accounts.
+Ctrl+S saves a draft. Publish updates the shared version. Open Management → Accounts to create users or Templates to copy a template prompt. Export results downloads JSON for the current search. This omits photo bytes, revisions and accounts.
 
 ## Operations
 Run commands in the Nepitella checkout. Use docker compose ps, docker compose logs --tail 50 web and docker compose up -d --build web. The certificate expires after one year. Replace cert/server.crt and cert/server.key, copy the key into the media volume at /data/server.key owned by UID 10001 with mode 600, and restart web.
@@ -20,3 +20,8 @@ See DESIGN.md for boundaries and limitations.
 The web container has two synchronous workers and a 768 MiB memory limit with one CPU. Each image upload is limited to 20 megapixels. Decoding at four bytes per pixel takes about 76 MiB before resizing buffers. PostgreSQL gets 512 MiB and 0.75 CPU with 64 MiB shared buffers and 30 connections for the small household workload, migrations and backups. These are starting limits. Recheck peak use after adding new processing jobs.
 
 Choose English or German under Preferences. The interface language belongs to the account. Recipe text and authored template names retain their own language. Manual translations are a text field. Each template needs exactly one Ingredients field. Its label and position are editable. Stacked mode follows the template order and split mode places the ingredient list on the left.
+
+## Management
+Use Management → Languages to register recipe languages by name and two-letter code. The Manage languages permission can be assigned to maintainers under Accounts. Language changes in Preferences apply immediately. Added languages fall back to English interface labels until a catalog is installed.
+
+Create a template under Templates before writing a new recipe. Deleting a template retires it for new recipes and preserves existing versions. Delete a draft from its card in Drafts after confirming the title. Published recipes stay available.

@@ -10,6 +10,7 @@ class Preferences(models.Model):
     offset = models.IntegerField(default=0)
     overrides = models.JSONField(default=dict)
     review = models.BooleanField(default=False)
+    manage_languages = models.BooleanField(default=False)
     manager = models.BooleanField(default=False)
 
 
@@ -37,3 +38,8 @@ class Revision(models.Model):
     author = models.ForeignKey(User, on_delete=models.PROTECT)
     patch = models.BinaryField()
     created = models.DateTimeField(auto_now_add=True)
+
+
+class Language(models.Model):
+    code = models.CharField(max_length=2, primary_key=True)
+    name = models.CharField(max_length=80, unique=True)

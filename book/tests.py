@@ -134,7 +134,67 @@ class AccessTests(TestCase):
 
     def test_language(self):
         self.client.force_login(self.reader)
-        self.api("timer", language="de", offset=0, overrides="{}")
+        self.api("timer", offset=10, overrides="{}")
+        self.api("language", language="de")
+        self.assertEqual(self.api("load").json()["offset"], 10)
+        self.assertEqual(self.api("language", language="xx").status_code, 400)
         self.api("timer", offset=5, overrides="{}")
         self.assertEqual(self.api("load").json()["language"], "de")
         self.assertContains(self.client.get("/", secure=True), 'lang="de"')
+
+    def test_delete_draft(self):
+        from .models import Preferences
+
+        published = Recipe.objects.create(owner=self.author, draft=False)
+        draft = Recipe.objects.create(owner=self.author, parent=published, version=2)
+        hidden = Recipe.objects.create(owner=self.reader, private=True)
+        self.client.force_login(self.reader)
+        self.assertEqual(
+            self.api("delete_draft", id=draft.pk, version=2).status_code, 403
+        )
+        self.client.force_login(self.author)
+        Preferences.objects.create(user=self.author, secret="enrolled")
+        session = self.client.session
+        session["verified"] = True
+        session.save()
+        for row in [published, hidden]:
+            self.assertEqual(
+                self.api("delete_draft", id=row.pk, version=row.version).status_code,
+                404,
+            )
+        self.assertEqual(
+            self.api("delete_draft", id=draft.pk, version=1).status_code, 409
+        )
+        self.assertEqual(
+            self.api("delete_draft", id=draft.pk, version=2).status_code, 200
+        )
+        self.assertFalse(Recipe.objects.filter(pk=draft.pk).exists())
+        self.assertTrue(Recipe.objects.filter(pk=published.pk).exists())
+
+    def test_manage_languages_and_templates(self):
+        from .models import Format, Preferences
+
+        self.client.force_login(self.author)
+        prefs = Preferences.objects.create(user=self.author, secret="enrolled")
+        session = self.client.session
+        session["verified"] = True
+        session.save()
+        self.assertEqual(
+            self.api("add_language", name="Italiano", code="it").status_code, 403
+        )
+        prefs.manage_languages = True
+        prefs.save()
+        self.assertEqual(
+            self.api("add_language", name="Italiano", code="it").status_code, 200
+        )
+        self.assertEqual(
+            self.api("add_language", name="Italiano", code="it").status_code, 409
+        )
+        self.assertEqual(self.api("language", language="it").status_code, 200)
+        template = Format.objects.create(name="A", fields="[]")
+        row = Recipe.objects.create(owner=self.author, form=template)
+        self.assertEqual(self.api("delete_template", id=template.pk).status_code, 200)
+        row.refresh_from_db()
+        self.assertFalse(row.form.current)
+        self.client.force_login(self.reader)
+        self.assertEqual(self.api("delete_template", id=template.pk).status_code, 403)

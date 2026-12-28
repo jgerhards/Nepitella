@@ -27,7 +27,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image
 
-from .models import Format, Preferences, Recipe, Revision, User
+from .models import Format, Language, Preferences, Recipe, Revision, User
 
 cipher = Fernet(
     base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
@@ -184,6 +184,7 @@ def api(r):
     if user.is_staff and not r.session.get("verified"):
         raise PermissionDenied
     action = r.POST["action"]
+    manage_languages = user.is_superuser or (user.is_staff and pref.manage_languages)
     manager = user.is_superuser or (user.is_staff and pref.manager)
     review = user.is_superuser or (user.is_staff and pref.review)
     rows = accessible(user, pref, r.session.get("review", 0) > time.time())
@@ -197,6 +198,10 @@ def api(r):
                 "uid": user.pk,
                 "staff": user.is_staff,
                 "manager": manager,
+                "manageLanguages": manage_languages,
+                "languages": list(
+                    Language.objects.order_by("name").values("code", "name")
+                ),
                 "review": review,
                 "language": pref.language,
                 "offset": pref.offset,
@@ -212,26 +217,28 @@ def api(r):
                         "is_superuser",
                         "preferences__review",
                         "preferences__manager",
+                        "preferences__manage_languages",
                     )
                 )
                 if manager
                 else [],
             }
         )
-    if action == "timer":
-        pref.offset = int(r.POST["offset"])
-        pref.overrides = json.loads(r.POST["overrides"])
-        if "language" in r.POST:
-            if r.POST["language"] not in ("en", "de"):
+    if action in ("language", "timer"):
+        changed = []
+        if action == "timer":
+            pref.offset = int(r.POST["offset"])
+            pref.overrides = json.loads(r.POST["overrides"])
+            changed.extend(["offset", "overrides"])
+        if action == "language" or "language" in r.POST:
+            changed.append("language")
+            if not Language.objects.filter(pk=r.POST.get("language")).exists():
                 return HttpResponse("Unknown language", status=400)
             pref.language = r.POST["language"]
             ok.set_cookie(
                 "language", pref.language, max_age=31536000, secure=True, samesite="Lax"
             )
-        pref.save(
-            update_fields=["offset", "overrides"]
-            + (["language"] if "language" in r.POST else [])
-        )
+        pref.save(update_fields=changed)
         return ok
     if not user.is_staff:
         raise PermissionDenied
@@ -259,10 +266,36 @@ def api(r):
         Preferences.objects.update_or_create(
             user=account,
             defaults={
+                "manage_languages": account.is_staff
+                and r.POST.get("manageLanguages") == "yes",
                 "manager": account.is_staff and r.POST["manager"] == "yes",
                 "review": account.is_staff and r.POST["review"] == "yes",
             },
         )
+        return ok
+    if action == "add_language" and manage_languages:
+        code = r.POST.get("code", "").strip().lower()
+        name = r.POST.get("name", "").strip()
+        if (
+            len(code) != 2
+            or not code.isascii()
+            or not code.isalpha()
+            or not name
+            or len(name) > 80
+        ):
+            return HttpResponse(
+                "Enter a language name and a two-letter code.", status=400
+            )
+        if Language.objects.filter(Q(code=code) | Q(name__iexact=name)).exists():
+            return HttpResponse("Language already exists.", status=409)
+        Language.objects.create(code=code, name=name)
+        return ok
+    if action == "delete_template":
+        template = get_object_or_404(
+            Format.objects.select_for_update(), pk=r.POST["id"], current=True
+        )
+        template.current = False
+        template.save(update_fields=["current"])
         return ok
     if action == "paste":
         try:
@@ -316,6 +349,14 @@ def api(r):
             )
         saved = Format.objects.create(name=name, fields=json.dumps(fields))
         return JsonResponse({"id": saved.pk})
+    if action == "delete_draft":
+        draft = get_object_or_404(rows.select_for_update(), pk=r.POST["id"], draft=True)
+        if str(draft.version) != r.POST.get("version"):
+            return HttpResponse(
+                "This draft has changed. Reopen Drafts before deleting it.", status=409
+            )
+        draft.delete()
+        return ok
     if action == "history":
         row = get_object_or_404(rows, pk=r.POST["id"])
         doc = row.data
