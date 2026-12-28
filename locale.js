@@ -1,5 +1,12 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Exit editor": "Editor verlassen",
+  "Save as a draft?": "Als Entwurf speichern?",
+  "Yes, save draft": "Ja, Entwurf speichern",
+  "No, discard and delete draft": "Nein, verwerfen und Entwurf löschen",
+  "Please wait for saving or uploading to finish.":
+    "Bitte warte, bis das Speichern oder Hochladen abgeschlossen ist.",
+  "Draft could not be saved.": "Entwurf konnte nicht gespeichert werden.",
   Italic: "Kursiv",
   Underline: "Unterstreichen",
   Strikethrough: "Durchstreichen",

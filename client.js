@@ -228,13 +228,14 @@ function showError(message) {
 }
 window.onunhandledrejection = (e) => showError(e.reason.message);
 window.onbeforeunload = (e) => {
-  if (dirty || saving || uploads) e.preventDefault();
+  if (dirty || saving || uploads || templateChanged()) e.preventDefault();
 };
 function leave() {
   if (
     uploads ||
     saving ||
-    (dirty && !confirm(translate("Discard unsaved changes?")))
+    ((dirty || templateChanged()) &&
+      !confirm(translate("Discard unsaved changes?")))
   )
     return false;
   clearTimeout(autosave);
@@ -662,16 +663,36 @@ async function deleteTemplate(id) {
   )
     return;
   await post("delete_template", { id });
+  el("templateEditor").dataset.initial = "";
   state = await post("load");
   templates();
 }
+function templateSnapshot() {
+  const editor = el("templateEditor");
+  if (!editor) return "";
+  return JSON.stringify(
+    [...editor.querySelectorAll("input,textarea,select")].map((f) => f.value),
+  );
+}
+function templateChanged() {
+  const editor = el("templateEditor");
+  return (
+    !!editor?.dataset.initial && editor.dataset.initial !== templateSnapshot()
+  );
+}
 function openTemplate(id) {
+  const editor = el("templateEditor");
+  if (templateChanged() && !confirm(translate("Discard unsaved changes?"))) {
+    el("templateChoice").value = editor.dataset.selected;
+    return;
+  }
   const f = state.formats.find((x) => x.id == id);
   el("templateChoice").value = id;
   el("templateEditor").innerHTML =
     input("name", translate("Template name"), f?.name) +
     '<div id=templateRows></div><div class=row style="margin-top:16px">' +
     btn(translate("+ Add field"), "addField()") +
+    btn(translate("Cancel"), "library()") +
     btn(
       f ? translate("Save new version") : translate("Create template"),
       "saveFormat()",
@@ -685,6 +706,8 @@ function openTemplate(id) {
       : "") +
     "</div>";
   schema(id).forEach(addField);
+  editor.dataset.initial = templateSnapshot();
+  editor.dataset.selected = id;
 }
 let dragged;
 function addField(field = { name: "", type: "text", description: "" }) {
@@ -768,6 +791,7 @@ async function saveFormat() {
     name: val("name"),
     fields: JSON.stringify(rows),
   });
+  el("templateEditor").dataset.initial = "";
   state = await post("load");
   templates();
   openTemplate(saved.id);
@@ -1501,7 +1525,7 @@ function acceptAmount() {
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function recipeKey(event) {
-  if (!editing || event.isComposing) return;
+  if (!editing || event.isComposing || el("exitDialog")?.open) return;
   const key = event.key.toLowerCase();
   if (
     (event.ctrlKey || event.metaKey) &&
@@ -1576,6 +1600,54 @@ function paintText(field) {
   mirror.scrollTop = field.scrollTop;
 }
 
+function exitEditor() {
+  if (saving || uploads) {
+    showError(translate("Please wait for saving or uploading to finish."));
+    return;
+  }
+  clearTimeout(autosave);
+  const dialog = el("exitDialog");
+  dialog.querySelector("p").textContent =
+    val("title") || translate("Untitled draft");
+  dialog.oncancel = (e) => {
+    e.preventDefault();
+    cancelExit();
+  };
+  dialog.showModal();
+}
+function cancelExit() {
+  el("exitDialog").close();
+  if (dirty) autosave = setTimeout(() => save(false), 4000);
+}
+async function finishExit(keep) {
+  const dialog = el("exitDialog");
+  if (!dialog.open || saving || uploads || dialog.dataset.busy) return;
+  dialog.dataset.busy = "true";
+  dialog.oncancel = (e) => e.preventDefault();
+  dialog
+    .querySelectorAll("button")
+    .forEach((button) => (button.disabled = true));
+  try {
+    if (keep) {
+      if (!current.draft || dirty) await save(false);
+      if (!current.draft || dirty)
+        throw Error(translate("Draft could not be saved."));
+    } else if (current.draft && current.id) {
+      await post("delete_draft", { id: current.id, version: current.version });
+    }
+  } catch (error) {
+    delete dialog.dataset.busy;
+    dialog
+      .querySelectorAll("button")
+      .forEach((button) => (button.disabled = false));
+    dialog.close();
+    showError(error.message);
+    return;
+  }
+  dirty = false;
+  dialog.close();
+  await library(keep);
+}
 function edit(id) {
   if (!leave()) return;
   if (!id && !state.formats.some((f) => f.current)) {
@@ -1584,6 +1656,7 @@ function edit(id) {
       translate("Create a template first") +
       "</h2>" +
       btn(translate("+ New template"), "templates()", true) +
+      btn(translate("Cancel"), "library()") +
       "</section>";
     return;
   }
@@ -1653,7 +1726,14 @@ function edit(id) {
     btn(translate("Save draft"), "save(false)") +
     btn(translate("Publish"), "save(true)", true) +
     btn(translate("Export"), "download(documentData())") +
-    "</div>";
+    btn(translate("Exit editor"), "exitEditor()") +
+    '</div><dialog id="exitDialog" aria-labelledby="exitTitle"><h2 id="exitTitle">' +
+    translate("Save as a draft?") +
+    "</h2><p></p><div class=row>" +
+    btn(translate("Yes, save draft"), "finishExit(true)", true) +
+    btn(translate("No, discard and delete draft"), "finishExit(false)") +
+    btn(translate("Cancel"), "cancelExit()") +
+    "</div></dialog>";
   drawSections(d);
   el("form").dataset.selected = val("form");
   el("form").onchange = () => {
