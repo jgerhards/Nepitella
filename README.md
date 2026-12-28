@@ -25,3 +25,8 @@ Choose English or German under Preferences. The interface language belongs to th
 Use Management → Languages to register recipe languages by name and two-letter code. The Manage languages permission can be assigned to maintainers under Accounts. Language changes in Preferences apply immediately. Added languages fall back to English interface labels until a catalog is installed.
 
 Create a template under Templates before writing a new recipe. Deleting a template retires it for new recipes and preserves existing versions. Delete a draft from its card in Drafts after confirming the title. Published recipes stay available.
+
+## Editing shortcuts
+Ctrl+Z undoes changes across the recipe. Ctrl+Y or Ctrl+Shift+Z redoes them. The toolbar also works on touch devices. The most recent 500 operations are held in memory during the editing session, including through draft saves.
+
+When a parenthesized amount is complete, press Enter to apply bold formatting. Press Escape or continue typing to dismiss the suggestion. Use a second Enter for a new bullet or step.

@@ -36,4 +36,15 @@ header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{p
 .ingredientSlot:empty{display:none}
 #amounts li::marker{color:var(--leaf)}
 @media(max-width:600px){.welcome img{width:22%}.brand{font-size:26px}}
+
+.writer{position:relative;display:block;margin:5px 0}
+.writer textarea,.writer .ink{display:block;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;font:inherit;font-family:ui-monospace,Consolas,monospace;font-variant-ligatures:none;line-height:1.55;tab-size:4;padding:9px 13px;border:1px solid var(--line);margin:0;width:100%}
+.writer .ink{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-color:transparent;color:var(--ink)}
+.writer textarea{color:transparent;caret-color:var(--ink);resize:vertical}
+.writer .ink span{opacity:.42}
+.writer strong{font-weight:800}
+.autoList .writer textarea,.autoList .writer .ink{padding:7px;border:0;line-height:1.5}
+.amountHint{background:var(--soft);border:1px solid var(--leaf);font-size:14px;color:var(--leaf);padding:6px 12px}
+.bar button:disabled{opacity:.45;cursor:default}
+@media(forced-colors:active){.writer .ink{display:none}.writer textarea{color:CanvasText}}
 </style><body><script>document.body.classList.toggle('dark',localStorage.theme==='dark'||(!localStorage.theme&&matchMedia('(prefers-color-scheme:dark)').matches))</script>

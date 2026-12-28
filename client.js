@@ -111,6 +111,11 @@ function leave() {
   )
     return false;
   clearTimeout(autosave);
+  dismissAmount();
+  edits = [];
+  editIndex = -1;
+  typingField = null;
+  currentCover = savedCover = originalCover = null;
   editing = dirty = false;
   app.oninput = null;
   app.onkeydown = null;
@@ -700,7 +705,8 @@ function ingredientItem(item = {}) {
   row.querySelector("select").value = item.policy || "";
   row.querySelector("button").onclick = () => {
     row.remove();
-    if (!el("ingredients").children.length) addIngredient();
+    if (!el("ingredients").children.length)
+      el("ingredients").append(ingredientItem());
     app.oninput();
   };
   row.onkeydown = (e) => {
@@ -716,6 +722,7 @@ function addIngredient(after) {
   if (after) after.after(item);
   else el("ingredients").append(item);
   item.querySelector("input").focus();
+  app.oninput();
 }
 function drawIngredients(d) {
   const list = el("ingredients");
@@ -723,22 +730,22 @@ function drawIngredients(d) {
   if (!list.children.length) list.append(ingredientItem());
   list.dataset.legacy = d.variations || "";
 }
-function ingredientData() {
+function ingredientData(raw = false) {
   return [...el("ingredients").children]
     .map((row) => {
       const [name, n, unit, alias] = [...row.querySelectorAll("input")].map(
-        (input) => input.value.trim(),
+        (input) => (raw ? input.value : input.value.trim()),
       );
       return {
         name,
-        n: n.replace(",", "."),
+        n: raw ? n : n.replace(",", "."),
         unit,
         alias,
         policy: row.querySelector("select").value,
         group: row.dataset.group,
       };
     })
-    .filter((item) => item.name || item.n || item.unit || item.alias);
+    .filter((item) => raw || item.name || item.n || item.unit || item.alias);
 }
 function listItem(value) {
   const item = document.createElement("li");
@@ -747,6 +754,7 @@ function listItem(value) {
   t.value = value;
   t.setAttribute("aria-label", translate("List item"));
   item.append(t);
+  paintText(t);
   t.onfocus = () => {
     item.closest(".autoList").active = t;
     fit();
@@ -814,13 +822,15 @@ function drawList(key, row) {
       .map((t) => t.value)
       .join("\n"));
   list.onclick = (e) => {
-    if (e.target === list) list.lastElementChild.firstChild.focus();
-    else if (e.target.tagName === "LI") e.target.firstChild.focus();
+    if (e.target === list)
+      list.lastElementChild.querySelector("textarea").focus();
+    else if (e.target.tagName === "LI")
+      e.target.querySelector("textarea").focus();
   };
   source.parentElement.after(list);
   source.parentElement.onclick = (e) => {
     e.preventDefault();
-    list.firstElementChild.firstChild.focus();
+    list.querySelector("textarea").focus();
   };
 }
 function writingTarget(key) {
@@ -829,7 +839,7 @@ function writingTarget(key) {
   return list
     ? list.active?.isConnected
       ? list.active
-      : list.firstElementChild.firstChild
+      : list.querySelector("textarea")
     : source;
 }
 function imageField(row, key) {
@@ -940,14 +950,6 @@ function drawSections(d = {}) {
         "</h2><small>" +
         esc(types[row.type]) +
         "</small><div class=row>" +
-        btn(
-          translate("↶ Undo"),
-          "writingTarget('" + key + "').focus();document.execCommand('undo')",
-        ) +
-        btn(
-          translate("↷ Redo"),
-          "writingTarget('" + key + "').focus();document.execCommand('redo')",
-        ) +
         btn(translate("Bold"), "bold('" + key + "')") +
         "</div>" +
         area(key, row.description, row.value ?? fallback) +
@@ -1126,6 +1128,208 @@ function toggleLayout() {
   placeIngredients(el("ingredientPanel"));
   localStorage.split = el("layout").classList.contains("split") ? "yes" : "no";
 }
+let edits = [],
+  editIndex = -1,
+  typingField,
+  lastInputTime = 0,
+  amountHint = null;
+let currentCover = null,
+  savedCover = null,
+  originalCover = null;
+function journalButtons() {
+  el("undoRecipe").disabled = editIndex <= 0;
+  el("redoRecipe").disabled = editIndex >= edits.length - 1;
+}
+function cursor() {
+  const inputs = app.querySelectorAll("input,textarea,select");
+  const target = document.activeElement;
+  return {
+    index: [...inputs].indexOf(target),
+    start: target?.selectionStart,
+    end: target?.selectionEnd,
+  };
+}
+function recordEdit(event) {
+  const target = event?.target;
+  const data = documentData();
+  data.ingredients = JSON.stringify(ingredientData(true));
+  const snapshot = {
+    data,
+    form: val("form"),
+    private: el("private").checked,
+    cover: currentCover,
+  };
+  const key = JSON.stringify(snapshot);
+  const currentEdit = edits[editIndex];
+  if (currentEdit?.key === key && currentEdit.cover === currentCover) return;
+  const typing =
+    event?.inputType === "insertText" &&
+    event.data?.length === 1 &&
+    !event.isComposing;
+  const merge =
+    typing &&
+    target === typingField &&
+    editIndex > 0 &&
+    Date.now() - lastInputTime < 650;
+  if (!merge) editIndex++;
+  edits.length = editIndex;
+  edits.push({ key, cover: currentCover, cursor: cursor() });
+  if (edits.length > 501) {
+    edits.shift();
+    editIndex--;
+  }
+  typingField = typing ? target : null;
+  lastInputTime = Date.now();
+  journalButtons();
+}
+function restoreEdit(direction) {
+  const entry = edits[editIndex + direction];
+  if (!entry || uploads) return;
+  dismissAmount();
+  typingField = null;
+  editIndex += direction;
+  const snapshot = JSON.parse(entry.key);
+  const data = snapshot.data;
+  el("form").value = snapshot.form;
+  el("form").dataset.selected = snapshot.form;
+  el("private").checked = snapshot.private;
+  currentCover = entry.cover;
+  el("image").value = "";
+  if (currentCover) {
+    const transfer = new DataTransfer();
+    transfer.items.add(currentCover);
+    el("image").files = transfer.files;
+  }
+  for (const key of fields) el(key).value = data[key] || "";
+  drawSections(data);
+  drawIngredients(data);
+  app.oninput();
+  const focus = entry.cursor;
+  const input = app.querySelectorAll("input,textarea,select")[focus.index];
+  if (input && !input.hidden) {
+    input.closest("details")?.setAttribute("open", "");
+    input.focus({ preventScroll: true });
+    if (focus.start != null && input.selectionStart != null)
+      input.setSelectionRange(focus.start, focus.end);
+  }
+  journalButtons();
+}
+function dismissAmount() {
+  amountHint?.button.remove();
+  amountHint = null;
+}
+function offerAmount(e) {
+  dismissAmount();
+  const field = e?.target;
+  if (
+    !field ||
+    field.tagName !== "TEXTAREA" ||
+    field.hidden ||
+    e.isComposing ||
+    e.inputType?.startsWith("delete")
+  )
+    return;
+  const end = field.selectionStart;
+  if (end !== field.selectionEnd) return;
+  const match = field.value
+    .slice(0, end)
+    .match(
+      /\(\s*(?:\d+(?:[.,]\d+)?(?:\s+\d+\/\d+|\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])?|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:[\p{L}µ°%]+\.?)?\s*\)$/u,
+    );
+  if (
+    !match ||
+    field.value.slice(0, match.index).endsWith("**") ||
+    field.value.slice(end).startsWith("**")
+  )
+    return;
+  const button = document.createElement("button");
+  button.className = "amountHint";
+  button.innerHTML =
+    "<strong>" +
+    esc(match[0]) +
+    "</strong> · " +
+    translate("Bold? Enter to accept · Esc to dismiss");
+  button.onmousedown = (e) => e.preventDefault();
+  button.onclick = acceptAmount;
+  field.closest(".writer").after(button);
+  amountHint = { button, field, start: match.index, end, text: match[0] };
+}
+function acceptAmount() {
+  if (!amountHint) return;
+  const { field, start, end, text } = amountHint;
+  dismissAmount();
+  if (field.value.slice(start, end) !== text) return;
+  field.focus();
+  field.setRangeText("**" + text + "**", start, end, "end");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function recipeKey(event) {
+  if (!editing || event.isComposing) return;
+  const key = event.key.toLowerCase();
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    (key === "z" || key === "y")
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    restoreEdit(key === "y" || event.shiftKey ? 1 : -1);
+    return;
+  }
+  if (!amountHint) return;
+  if (event.key === "Enter" || event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Enter") acceptAmount();
+    else dismissAmount();
+  } else if (!["Shift", "Control", "Meta", "Alt"].includes(event.key))
+    dismissAmount();
+}
+document.addEventListener("keydown", recipeKey, true);
+app.addEventListener("focusout", (e) => {
+  if (e.target === amountHint?.field) dismissAmount();
+  typingField = null;
+});
+app.addEventListener("pointerdown", (e) => {
+  if (!amountHint?.button.contains(e.target)) dismissAmount();
+});
+app.addEventListener("beforeinput", (e) => {
+  if (!editing) return;
+  if (["historyUndo", "historyRedo"].includes(e.inputType)) {
+    e.preventDefault();
+    restoreEdit(e.inputType === "historyUndo" ? -1 : 1);
+    return;
+  }
+  if (edits[editIndex] && typingField !== e.target)
+    edits[editIndex].cursor = cursor();
+});
+function paintText(field) {
+  if (field.hidden) return;
+  if (!field.mirror) {
+    const wrapper = document.createElement("span");
+    wrapper.className = "writer";
+    field.before(wrapper);
+    const mirror = document.createElement("span");
+    mirror.setAttribute("aria-hidden", "true");
+    mirror.className = "ink";
+    wrapper.append(field, mirror);
+    field.mirror = mirror;
+    field.onscroll = () => {
+      mirror.scrollTop = field.scrollTop;
+      mirror.scrollLeft = field.scrollLeft;
+    };
+  }
+  const mirror = field.mirror;
+  if (mirror.source === field.value) return;
+  mirror.source = field.value;
+  mirror.innerHTML =
+    esc(field.value).replace(
+      /(?<!\\)\*\*([^\n]+?)\*\*/g,
+      "<span>**</span><strong>$1</strong><span>**</span>",
+    ) + "\n";
+  mirror.scrollTop = field.scrollTop;
+}
+
 function edit(id) {
   if (!leave()) return;
   if (!id && !state.formats.some((f) => f.current)) {
@@ -1190,14 +1394,18 @@ function edit(id) {
     input("links", translate("Related recipe IDs, comma separated"), d.links) +
     area("translations", translate("Manual translations"), d.translations) +
     area("extras", translate("Additional sections"), d.extras) +
-    '</details><div id=issues></div><div class="row bar"><span id=status></span>' +
+    '</details><div id=issues></div><div class="row bar"><button id=undoRecipe onclick="restoreEdit(-1)">' +
+    translate("↶ Undo") +
+    '</button><button id=redoRecipe onclick="restoreEdit(1)">' +
+    translate("↷ Redo") +
+    "</button><span id=status></span>" +
     btn(translate("Check"), "validate()") +
     btn(translate("Save draft"), "save(false)") +
     btn(translate("Publish"), "save(true)", true) +
     btn(translate("Export"), "download(documentData())") +
     "</div>";
   drawSections(d);
-  let selected = val("form");
+  el("form").dataset.selected = val("form");
   el("form").onchange = () => {
     if (
       sectionData().some((f) => f.value.trim()) &&
@@ -1207,10 +1415,10 @@ function edit(id) {
         ),
       )
     ) {
-      el("form").value = selected;
+      el("form").value = el("form").dataset.selected;
       return;
     }
-    selected = val("form");
+    el("form").dataset.selected = val("form");
     drawSections();
     app.oninput();
   };
@@ -1218,17 +1426,26 @@ function edit(id) {
   function preview() {
     const preview = calculate(documentData());
     el("total").innerHTML = preview.list + esc(preview.issues.join(", "));
+    app.querySelectorAll("textarea:not([hidden])").forEach(paintText);
     previews();
   }
   preview();
-  app.oninput = () => {
+  recordEdit();
+  app.oninput = (event) => {
+    if (event?.target === el("form") || event?.target?.closest(".imageDrop"))
+      return;
+    if (event?.target === el("image"))
+      currentCover = el("image").files[0] || null;
+    recordEdit(event);
+    offerAmount(event);
     preview();
     dirty = true;
+    el("status").textContent = "";
     clearTimeout(autosave);
     autosave = setTimeout(() => save(false), 4000);
   };
   app.onkeydown = (e) => {
-    if (e.ctrlKey && e.key === "s") {
+    if ((e.ctrlKey || e.metaKey) && e.key === "s") {
       e.preventDefault();
       save(false);
     }
@@ -1311,7 +1528,11 @@ async function save(publish) {
     );
     return;
   }
-  if (saving || !editing) return;
+  if (!editing) return;
+  if (saving) {
+    if (dirty) autosave = setTimeout(() => save(false), 1000);
+    return;
+  }
   if (
     publish &&
     !validate() &&
@@ -1322,18 +1543,28 @@ async function save(publish) {
   saving = true;
   dirty = false;
   try {
-    const files = el("image").files;
-    current = await post("save", {
+    const cover = currentCover;
+    const changes = {
       id: current.id || "",
       version: current.version || 0,
       form: val("form"),
       private: yes("private"),
       publish: publish ? "yes" : "no",
       data: JSON.stringify(documentData()),
-      ...(files.length ? { image: files[0] } : {}),
-    });
-    el("image").value = "";
-    el("status").textContent = translate("Saved");
+    };
+    if (cover !== savedCover) {
+      if (current.image && !savedCover && !originalCover) {
+        const response = await fetch("/photo/" + current.id + "/");
+        if (!response.ok || response.redirected)
+          throw Error(translate("Cannot load original photo"));
+        originalCover = await response.blob();
+      }
+      if (cover || originalCover) changes.image = cover || originalCover;
+      else changes.removeImage = "yes";
+    }
+    current = await post("save", changes);
+    savedCover = cover;
+    el("status").textContent = dirty ? "" : translate("Saved");
   } catch (e) {
     dirty = true;
     el("status").textContent = translate(e.message);

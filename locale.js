@@ -1,5 +1,8 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Bold? Enter to accept · Esc to dismiss":
+    "Fett? Eingabe zum Übernehmen · Esc zum Verwerfen",
+  "Cannot load original photo": "Originalfoto konnte nicht geladen werden",
   Management: "Verwaltung",
   Languages: "Sprachen",
   "Manage languages": "Sprachen verwalten",

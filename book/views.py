@@ -406,6 +406,8 @@ def api(r):
         )
     if draft:
         row.image = draft.image
+    if r.POST.get("removeImage") == "yes":
+        row.image = ""
     if "image" in r.FILES:
         try:
             row.image = picture(r.FILES["image"])
