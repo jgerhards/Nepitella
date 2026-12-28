@@ -1,0 +1,828 @@
+const el = (id) => document.getElementById(id),
+  app = el("app"),
+  val = (id) => el(id)?.value || "",
+  lines = (text) => (text || "").split("\n").filter((x) => x.trim()),
+  esc = (x) =>
+    String(x ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+const btn = (label, fn, primary = false) =>
+  '<button class="' +
+  (primary ? "primary" : "") +
+  '" onclick="' +
+  esc(fn) +
+  '">' +
+  esc(label) +
+  "</button>";
+const input = (id, label, value = "", type = "text") =>
+  "<label>" +
+  esc(label) +
+  '<input id="' +
+  id +
+  '" type="' +
+  type +
+  '" value="' +
+  esc(value) +
+  '"></label>';
+const area = (id, label, value = "") =>
+  "<label>" +
+  esc(label) +
+  '<textarea id="' +
+  id +
+  '">' +
+  esc(value) +
+  "</textarea></label>";
+const check = (id, label, on) =>
+  '<label><input id="' +
+  id +
+  '" type=checkbox ' +
+  (on ? "checked" : "") +
+  "> " +
+  esc(label) +
+  "</label>";
+const yes = (id) => (el(id).checked ? "yes" : "no");
+const fmt = (s) =>
+  esc(s)
+    .replace(/\\\*\*/g, "&#42;&#42;")
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(
+      /https?:\/\/[^\s<]+/g,
+      (u) =>
+        '<a rel="noopener noreferrer" target="_blank" href="' +
+        u +
+        '">' +
+        u +
+        "</a>",
+    );
+let state,
+  current,
+  dirty = false,
+  editing = false,
+  saving = false,
+  autosave,
+  step = 0,
+  reviewing = false,
+  lock;
+async function post(action, fields = {}) {
+  const form = new FormData();
+  form.set("action", action);
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  const res = await fetch("/api/", {
+    method: "POST",
+    headers: {
+      "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]").value,
+    },
+    body: form,
+  });
+  if (res.redirected) {
+    location.reload();
+    throw Error("Sign in again");
+  }
+  if (!res.ok)
+    throw Error(
+      [400, 409].includes(res.status)
+        ? await res.text()
+        : "Request failed (" + res.status + ")",
+    );
+  return res.json();
+}
+window.onunhandledrejection = (e) =>
+  (el("alert").textContent = e.reason.message);
+window.onbeforeunload = (e) => {
+  if (dirty || saving) e.preventDefault();
+};
+function leave() {
+  if (saving || (dirty && !confirm("Discard unsaved changes?"))) return false;
+  clearTimeout(autosave);
+  editing = dirty = false;
+  app.oninput = null;
+  app.onkeydown = null;
+  lock?.release();
+  return true;
+}
+function download(data, name = "nepitella.json") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+  );
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+const find = (id) => state.rows.find((x) => x.id === id);
+async function library(drafts = false) {
+  if (!leave()) return;
+  if (reviewing) {
+    await post("review", { show: "no" });
+    reviewing = false;
+  }
+  state = await post("load");
+  el("nav").innerHTML =
+    btn("Recipes", "library()") +
+    (state.staff
+      ? btn("Drafts", "library(true)") +
+        btn("Manage", "manage()") +
+        btn("+ New recipe", "edit()", true)
+      : "") +
+    btn("Preferences", "preferences()");
+  app.innerHTML =
+    '<div class=row><h1 style="margin-right:auto">' +
+    (drafts ? "Drafts" : "My cookbook") +
+    "</h1>" +
+    btn("Export results", "download(results)") +
+    '</div><input id=query placeholder="Search title, ingredients, tags or instructions…"><details><summary>Advanced search</summary><div class=grid>' +
+    ["title", "tags", "category"].map((k) => input(k, k)).join("") +
+    input("after", "Added from", "", "date") +
+    input("before", "Added through", "", "date") +
+    "</div></details>" +
+    (drafts ? check("mine", "Only my drafts", true) : "") +
+    "<div class=grid id=cards></div>";
+  app.oninput = () => search(drafts);
+  search(drafts);
+}
+let results = [];
+function search(drafts) {
+  results = state.rows.filter(
+    (x) =>
+      x.draft === drafts &&
+      (!drafts || !el("mine").checked || x.owner === state.uid) &&
+      (!val("after") || x.date >= val("after")) &&
+      (!val("before") || x.date <= val("before")) &&
+      ["query", "title", "tags", "category"].every((k) =>
+        (k === "query" ? Object.values(x.data).join(" ") : x.data[k] || "")
+          .toLowerCase()
+          .includes(val(k).toLowerCase()),
+      ),
+  );
+  el("cards").innerHTML =
+    results
+      .map(
+        (x) =>
+          '<article onclick="read(' +
+          x.id +
+          ')">' +
+          (x.image ? '<img src="/photo/' + x.id + '/">' : "") +
+          "<small>" +
+          esc(x.data.category) +
+          " · " +
+          x.date.split("-").reverse().join("-") +
+          "</small><h2>" +
+          esc(x.data.title || "Untitled draft") +
+          "</h2>" +
+          esc(x.data.tags) +
+          (x.private ? " · Private" : "") +
+          "</article>",
+      )
+      .join("") ||
+    "<section><h2>" +
+      (state.rows.length ? "No matches" : "Your cookbook is empty") +
+      "</h2>" +
+      (state.staff ? btn("Write a recipe", "edit()", true) : "") +
+      "</section>";
+}
+async function manage() {
+  if (!leave()) return;
+  app.innerHTML =
+    "<h1>Management</h1>" +
+    (state.review ? btn("Show hidden recipes", "hiddenRecipes()") : "") +
+    "<div id=hiddenRows></div><section><h2>Templates</h2>" +
+    input("name", "Template name") +
+    area(
+      "fields",
+      "One field per line · Name | list, bullets or text | Description",
+      "Cooking notes | bullets | Equipment and oven settings\nPreparation | list | Ordered steps with amounts",
+    ) +
+    btn("Save new version", "saveFormat()", true) +
+    state.formats
+      .filter((f) => f.current)
+      .map(
+        (f) =>
+          "<p>" +
+          esc(f.name) +
+          " " +
+          btn("Copy transcription prompt", "copyPrompt(" + f.id + ")") +
+          "</p>",
+      )
+      .join("") +
+    "</section>" +
+    (state.manager
+      ? "<section><h2>Accounts</h2>" +
+        state.accounts
+          .map(
+            (a) =>
+              "<p>" +
+              esc(a.username) +
+              " · " +
+              (a.is_staff ? "Maintainer" : "Visitor") +
+              " " +
+              (a.is_superuser || a.id === state.uid
+                ? ""
+                : btn("Change", "account(" + a.id + ")")) +
+              "</p>",
+          )
+          .join("") +
+        btn("Create account", "account()") +
+        "<div id=account></div></section>"
+      : "");
+}
+async function hiddenRecipes() {
+  if (!confirm("Show hidden recipes? You might spoil a surprise.")) return;
+  await post("review", { show: "yes" });
+  reviewing = true;
+  state = await post("load");
+  el("hiddenRows").innerHTML = state.rows
+    .filter((x) => x.private)
+    .map((x) => btn(x.data.title || "Draft", "read(" + x.id + ")"))
+    .join("");
+}
+function account(id) {
+  const a = state.accounts.find((x) => x.id === id) || {};
+  el("account").innerHTML =
+    (id
+      ? esc(a.username)
+      : input("username", "Username") +
+        input(
+          "password",
+          "Initial password · 14 characters minimum",
+          "",
+          "password",
+        )) +
+    "<select id=role><option>visitor</option><option " +
+    (a.is_staff ? "selected" : "") +
+    ">maintainer</option></select>" +
+    check("active", "Active", a.is_active ?? true) +
+    check(
+      "manager",
+      "Manage accounts and permissions",
+      a.preferences__manager,
+    ) +
+    check("review", "Review hidden recipes", a.preferences__review) +
+    btn("Save", "saveAccount(" + (id || 0) + ")", true);
+}
+async function saveAccount(id) {
+  await post("account", {
+    id: id || "",
+    username: val("username"),
+    password: val("password"),
+    role: val("role"),
+    active: yes("active"),
+    manager: yes("manager"),
+    review: yes("review"),
+  });
+  state = await post("load");
+  manage();
+}
+async function saveFormat() {
+  if (!val("name").trim()) return;
+  await post("format", { name: val("name"), fields: val("fields") });
+  state = await post("load");
+  manage();
+}
+async function copyPrompt(id) {
+  const f = state.formats.find((x) => x.id === id);
+  await navigator.clipboard.writeText(
+    "Transcribe the supplied recipe in its original language. Preserve quantities, timings and temperatures. Flag uncertainties. Include title, portions, ingredients and these sections:\n" +
+      f.fields +
+      "\nUse one step per line, ingredient **(250 g)** per allocation. Repeated mentions need no quantity. Use **bold** and leave *literal* unchanged.",
+  );
+}
+const fields = [
+  "title",
+  "base",
+  "category",
+  "tags",
+  "language",
+  "ingredients",
+  "notes",
+  "steps",
+  "variations",
+  "comments",
+  "editorial",
+  "caption",
+  "extras",
+  "translations",
+  "links",
+];
+function documentData() {
+  return Object.fromEntries(fields.map((k) => [k, val(k)]));
+}
+function toggleLayout() {
+  el("layout").classList.toggle("split");
+  localStorage.split = el("layout").classList.contains("split") ? "yes" : "no";
+}
+function edit(id) {
+  if (!leave()) return;
+  editing = true;
+  current = find(id) || { data: {} };
+  const d = current.data;
+  app.innerHTML =
+    "<h1>" +
+    (id ? "Edit recipe" : "New recipe") +
+    "</h1><div class=row>" +
+    btn("Layout", "toggleLayout()") +
+    check("private", "Private", current.private) +
+    '<select id=form><option value="">Classic</option>' +
+    state.formats
+      .filter((f) => f.current || f.id === current.form)
+      .map(
+        (f) =>
+          '<option value="' +
+          f.id +
+          '" ' +
+          (f.id === current.form ? "selected" : "") +
+          ">" +
+          esc(f.name) +
+          "</option>",
+      )
+      .join("") +
+    "</select></div><section>" +
+    input("title", "Title", d.title) +
+    "<div class=grid>" +
+    input("base", "Default portions", d.base || 1, "number") +
+    input("language", "Authored in", d.language || "English") +
+    input("category", "Categories · Cakes / Chocolate", d.category) +
+    input("tags", "Tags", d.tags) +
+    '</div></section><div id=layout class="' +
+    (localStorage.split === "yes" ? "split" : "") +
+    '"><section><h2>Ingredients</h2>' +
+    area(
+      "ingredients",
+      "One per line · Name | quantity | unit | exact, whole, up or fixed | group | alias",
+      d.ingredients,
+    ) +
+    "<small>Leave quantity blank to infer from steps. Example: Flour (Type 405) | | g | exact | Dough | flour</small><h3>Total required</h3><div id=total></div></section><section><h2>Cooking notes</h2>" +
+    area("notes", "One bullet per line", d.notes) +
+    "<h2>Preparation</h2><div class=row>" +
+    btn("↶ Undo", "el('steps').focus();document.execCommand('undo')") +
+    btn("↷ Redo", "el('steps').focus();document.execCommand('redo')") +
+    btn("Bold", "bold()") +
+    "</div>" +
+    area(
+      "steps",
+      "One step per line · Mix flour (250 g). Use Tab twice to complete an ingredient and amount.",
+      d.steps,
+    ) +
+    area(
+      "variations",
+      "Variation names, one per line. Prefix steps with [Cocoa] or [multiple] for a split.",
+      d.variations,
+    ) +
+    "</section></div><details><summary>Notes, image, translations and template fields</summary>" +
+    area("comments", "Cooking comments", d.comments) +
+    area("editorial", "Editor only", d.editorial) +
+    input("image", "Photo", "", "file") +
+    input("caption", "Caption", d.caption) +
+    input("links", "Related recipe IDs, comma separated", d.links) +
+    area("translations", "Manual translations", d.translations) +
+    "<pre id=description></pre>" +
+    area("extras", "Additional sections", d.extras) +
+    '</details><div id=issues></div><div class="row bar"><span id=status></span>' +
+    btn("Check", "validate()") +
+    btn("Save draft", "save(false)") +
+    btn("Publish", "save(true)", true) +
+    btn("Export", "download(documentData())") +
+    "</div>";
+  el("steps").rows = 9;
+  el("ingredients").rows = 6;
+  function preview() {
+    const preview = calculate(documentData());
+    el("total").innerHTML = preview.list + esc(preview.issues.join(", "));
+    el("description").textContent =
+      state.formats.find((x) => x.id == val("form"))?.fields || "";
+  }
+  preview();
+  app.oninput = () => {
+    preview();
+    dirty = true;
+    clearTimeout(autosave);
+    autosave = setTimeout(() => save(false), 4000);
+  };
+  app.onkeydown = (e) => {
+    if (e.ctrlKey && e.key === "s") {
+      e.preventDefault();
+      save(false);
+    }
+    if (e.target.id === "steps" && e.key === "Tab") complete(e);
+  };
+}
+function bold() {
+  const t = el("steps");
+  t.focus();
+  document.execCommand(
+    "insertText",
+    false,
+    "**" + t.value.slice(t.selectionStart, t.selectionEnd) + "**",
+  );
+}
+function complete(e) {
+  const t = e.target,
+    prefix = t.value.slice(0, t.selectionStart).split(/\s/).pop().toLowerCase();
+  if (!prefix) return;
+  for (const item of lines(val("ingredients"))) {
+    const [name, n, u, , , alias] = item.split("|").map((x) => x.trim()),
+      word = alias || name;
+    if (word.toLowerCase().startsWith(prefix)) {
+      e.preventDefault();
+      document.execCommand(
+        "insertText",
+        false,
+        prefix === word.toLowerCase()
+          ? " **(" + (n || "") + " " + (u || "") + ")** "
+          : word.slice(prefix.length),
+      );
+      return;
+    }
+  }
+}
+function validate() {
+  const problems = ["title", "steps", "ingredients", "base"].filter((k) =>
+    k === "base"
+      ? !(+val(k) > 0)
+      : k === "ingredients"
+        ? !calculate(documentData()).items.length
+        : !val(k).trim(),
+  );
+  if (calculate(documentData()).issues.length) problems.push("ingredients");
+  for (const k of ["title", "steps", "ingredients", "base"])
+    el(k).classList.toggle("warn", problems.includes(k));
+  el("issues").innerHTML =
+    problems
+      .map((k) => btn("Check " + k, "el('" + k + "').focus()"))
+      .join("") || "Checks passed";
+  return problems.length === 0;
+}
+async function save(publish) {
+  if (saving || !editing) return;
+  if (publish && !validate() && !confirm("Save with formatting warnings?"))
+    return;
+  clearTimeout(autosave);
+  saving = true;
+  dirty = false;
+  try {
+    const files = el("image").files;
+    current = await post("save", {
+      id: current.id || "",
+      version: current.version || 0,
+      form: val("form"),
+      private: yes("private"),
+      publish: publish ? "yes" : "no",
+      data: JSON.stringify(documentData()),
+      ...(files.length ? { image: files[0] } : {}),
+    });
+    el("image").value = "";
+    el("status").textContent = "Saved";
+  } catch (e) {
+    dirty = true;
+    el("status").textContent = e.message;
+    throw e;
+  } finally {
+    saving = false;
+  }
+  if (publish && !dirty) library();
+}
+
+function calculate(d, portions = +d.base || 1, choices = {}, groups = false) {
+  const base = +d.base || 1,
+    items = [],
+    steps = [],
+    issues = [],
+    aliases = new Map();
+  function add(name, n, unit = "", policy = "", group = "", alias = "") {
+    const item = {
+      name,
+      n,
+      unit,
+      policy: policy || (/^eggs?$/i.test(name) ? "whole" : "exact"),
+      group,
+      used: 0,
+      allocated: false,
+    };
+    items.push(item);
+    for (const key of [alias, name, name.split(" (")[0]])
+      if (key) aliases.set(key.toLowerCase(), item);
+    return item;
+  }
+  for (const line of lines(d.ingredients))
+    add(...line.split("|").map((x) => x.trim()));
+  const active = Object.values(choices).filter((x) => x > 0).length;
+  const rounded = (item, n) => {
+    if (item.policy === "whole" && Math.abs(n - Math.round(n)) > 1e-8)
+      issues.push(item.name);
+    return item.policy === "up" ? Math.ceil(n - 1e-9) : +n.toFixed(5);
+  };
+  for (const [index, line] of lines(d.steps).entries()) {
+    const match = line.match(/^\[([^\]]+)\]\s*/);
+    const key = match?.[1],
+      amount =
+        key && key !== "multiple" ? (choices[key] ?? portions) : portions;
+    if (key === "multiple" && active < 2) continue;
+    const text = line
+      .slice(match?.[0].length || 0)
+      .replace(
+        /([\p{L}-]+)\s*(?:\*\*)?\((\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)\)(?:\*\*)?/gu,
+        (full, word, n, unit) => {
+          const item = aliases.get(word.toLowerCase()) || add(word, "", unit);
+          item.allocated = true;
+          if (!amount) return "";
+          if (!item.unit) item.unit = unit;
+          if (unit && item.unit !== unit) issues.push("Units for " + word);
+          const scaled = rounded(
+            item,
+            +n.replace(",", ".") *
+              (item.policy === "fixed" ? 1 : amount / base),
+          );
+          item.used += scaled;
+          return (
+            word + " **(" + scaled + (item.unit ? " " + item.unit : "") + ")**"
+          );
+        },
+      );
+    if (amount)
+      steps.push({
+        index,
+        text: (key && key !== "multiple" ? key + " · " : "") + text,
+      });
+  }
+  const totals = new Map();
+  for (const item of items) {
+    if (
+      item.allocated &&
+      item.n &&
+      Number(item.n) > 0 &&
+      !lines(d.variations).length &&
+      Math.abs(
+        item.used -
+          rounded(
+            item,
+            +item.n * (item.policy === "fixed" ? 1 : portions / base),
+          ),
+      ) > 0.00001
+    )
+      issues.push(item.name + " allocation mismatch");
+    const n = item.allocated
+      ? item.used
+      : rounded(
+          item,
+          Number(item.n || 0) * (item.policy === "fixed" ? 1 : portions / base),
+        );
+    if (!n && item.allocated) continue;
+    const name = (groups && item.group ? item.group + " / " : "") + item.name;
+    const k = name + "|" + item.unit;
+    totals.set(k, { name, unit: item.unit, n: (totals.get(k)?.n || 0) + n });
+  }
+  const list = [...totals.values()]
+    .map(
+      (x) =>
+        "<p>" +
+        esc(x.name) +
+        " <b>" +
+        esc(x.n ? +x.n.toFixed(4) : "") +
+        " " +
+        esc(x.unit) +
+        "</b></p>",
+    )
+    .join("");
+  return { items, list, steps, issues };
+}
+function read(id) {
+  if (!leave()) return;
+  current = find(id);
+  step = 0;
+  const d = current.data;
+  app.innerHTML =
+    "<small>" +
+    esc(d.category) +
+    " · " +
+    esc(d.language) +
+    " (authored in)</small><h1>" +
+    esc(d.title) +
+    "</h1><div class=row>" +
+    (state.staff
+      ? btn("Edit", "edit(" + id + ")") + btn("History", "historyList()")
+      : "") +
+    btn("Layout", "toggleLayout()") +
+    btn("Keep awake", "awake(this)") +
+    btn("Start cooking", "guide(0)", true) +
+    btn("Export", "download(current)") +
+    "</div><div id=history></div><div class=row id=options>" +
+    input("portions", "Portions", d.base || 1, "number") +
+    lines(d.variations)
+      .map((v, i) =>
+        input("v" + i, v + " portions", i ? 0 : d.base || 1, "number"),
+      )
+      .join("") +
+    check("groups", "Show groups", false) +
+    '</div><div id=layout class="' +
+    (localStorage.split === "yes" ? "split" : "") +
+    '"><section><h2>Ingredients</h2><div id=amounts></div></section><section>' +
+    (current.image
+      ? '<img src="/photo/' + id + '/"><small>' + esc(d.caption) + "</small>"
+      : "") +
+    (d.notes
+      ? "<h2>Cooking notes</h2><ul>" +
+        lines(d.notes)
+          .map((x) => "<li>" + fmt(x) + "</li>")
+          .join("") +
+        "</ul>"
+      : "") +
+    "<h2>Preparation</h2><ol id=instructions></ol><pre>" +
+    fmt(d.comments) +
+    "\n" +
+    fmt(d.extras) +
+    "\n" +
+    fmt(d.translations) +
+    "</pre>" +
+    String(d.links || "")
+      .split(",")
+      .map((x) =>
+        find(+x) ? btn(find(+x).data.title, "read(" + Number(x) + ")") : "",
+      )
+      .join("") +
+    "</section></div><div id=guided hidden></div>";
+  el("options").oninput = (e) => {
+    if (e.target.id === "portions" && el("v0"))
+      lines(d.variations).forEach(
+        (_, i) => (el("v" + i).value = i ? 0 : val("portions")),
+      );
+    update();
+  };
+  update();
+}
+let plan;
+function update() {
+  const d = current.data,
+    choices = Object.fromEntries(
+      lines(d.variations).map((v, i) => [v, Math.max(0, +val("v" + i))]),
+    );
+  if (el("v0"))
+    el("portions").value = Object.values(choices).reduce((a, b) => a + b, 0);
+  plan = calculate(d, +val("portions"), choices, el("groups").checked);
+  if (+val("portions") <= 0) plan.issues.push("Portions");
+  el("amounts").innerHTML = plan.issues.length
+    ? "Choose compatible portions or units for " + esc(plan.issues.join(", "))
+    : plan.list;
+  el("instructions").innerHTML = plan.issues.length
+    ? ""
+    : plan.steps.map((s) => "<li>" + stepText(s) + "</li>").join("");
+  if (!el("guided").hidden) guide(step);
+}
+function stepText(s) {
+  const m = s.text.match(/(\d+)\s*(minutes?|min|seconds?|sec)\b/i);
+  return (
+    fmt(s.text) +
+    (m
+      ? " " +
+        btn(
+          "◷ " + m[0],
+          "timer(" +
+            s.index +
+            "," +
+            Number(m[1]) * (/^m/i.test(m[2]) ? 60 : 1) +
+            ")",
+        )
+      : "")
+  );
+}
+function guide(i) {
+  const g = el("guided");
+  if (i < 0 || !plan.steps.length || plan.issues.length) {
+    g.hidden = true;
+    el("layout").hidden = false;
+    return;
+  }
+  step = Math.min(i, plan.steps.length - 1);
+  g.hidden = false;
+  el("layout").hidden = true;
+  g.innerHTML =
+    "<section>Step " +
+    (step + 1) +
+    " of " +
+    plan.steps.length +
+    "<p class=step>" +
+    stepText(plan.steps[step]) +
+    "</p>" +
+    fmt(current.data.comments) +
+    '</section><div class="row bar">' +
+    btn("←", "guide(Math.max(0,step-1))") +
+    btn("All steps", "guide(-1)") +
+    btn(
+      step === plan.steps.length - 1 ? "Finish" : "→",
+      step === plan.steps.length - 1 ? "guide(-1)" : "guide(step+1)",
+      true,
+    ) +
+    "</div>";
+  let start;
+  g.ontouchstart = (e) => (start = e.touches[0].clientX);
+  g.ontouchend = (e) => {
+    const delta = start - e.changedTouches[0].clientX;
+    if (Math.abs(delta) > 60) guide(Math.max(0, step + Math.sign(delta)));
+  };
+}
+async function awake(b) {
+  if (lock && !lock.released) {
+    await lock.release();
+    return;
+  }
+  lock = await navigator.wakeLock.request("screen");
+  b.textContent = "Awake ✓";
+  lock.onrelease = () => (b.textContent = "Keep awake");
+}
+let timers = JSON.parse(localStorage.timers || "[]"),
+  audio;
+function timer(index, seconds) {
+  const key = current.id + "-" + index;
+  const override = prompt(
+    "Personal adjustment in seconds for this step. Blank uses your default (" +
+      state.offset +
+      " s).",
+    state.overrides[key] ?? "",
+  );
+  if (override === null) return;
+  if (override === "") delete state.overrides[key];
+  else state.overrides[key] = Number(override) || 0;
+  post("timer", {
+    offset: state.offset,
+    overrides: JSON.stringify(state.overrides),
+  });
+  audio ??= new AudioContext();
+  audio.resume();
+  timers.push({
+    name: current.data.title + " · " + (index + 1),
+    end:
+      Date.now() +
+      1000 * Math.max(1, seconds + (state.overrides[key] ?? state.offset)),
+  });
+  localStorage.timers = JSON.stringify(timers);
+}
+setInterval(() => {
+  el("clock").innerHTML = timers
+    .map((t, i) => {
+      const seconds = Math.ceil((t.end - Date.now()) / 1000);
+      if (seconds <= 0 && !t.done) {
+        t.done = true;
+        if (audio && localStorage.sound !== "off") {
+          const osc = audio.createOscillator();
+          osc.connect(audio.destination);
+          osc.start();
+          osc.stop(audio.currentTime + 0.5);
+        }
+      }
+      return (
+        esc(t.name) +
+        " " +
+        (seconds > 0
+          ? Math.floor(seconds / 60) +
+            ":" +
+            String(seconds % 60).padStart(2, "0")
+          : "Done") +
+        btn(
+          "×",
+          "timers.splice(" +
+            i +
+            ",1);localStorage.timers=JSON.stringify(timers)",
+        )
+      );
+    })
+    .join(" ");
+}, 500);
+function preferences() {
+  if (!leave()) return;
+  app.innerHTML =
+    "<h1>Preferences</h1><section>" +
+    input(
+      "offset",
+      "Personal timer adjustment in seconds",
+      state.offset,
+      "number",
+    ) +
+    check("sound", "Timer sound", localStorage.sound !== "off") +
+    btn("Save", "savePrefs()", true) +
+    "</section>";
+}
+async function savePrefs() {
+  localStorage.sound = yes("sound") === "yes" ? "on" : "off";
+  await post("timer", {
+    offset: +val("offset"),
+    overrides: JSON.stringify(state.overrides),
+  });
+  library();
+}
+let historyData;
+async function historyList() {
+  historyData = (await post("history", { id: current.id })).versions;
+  el("history").innerHTML =
+    historyData
+      .map((x, i) =>
+        btn("Edit earlier version " + (i + 1), "restore(" + i + ")"),
+      )
+      .join("") || "No earlier revisions";
+}
+function restore(i) {
+  edit(current.id);
+  for (const k of fields) el(k).value = historyData[i][k] || "";
+  el("steps").dispatchEvent(new Event("input", { bubbles: true }));
+}
+library();

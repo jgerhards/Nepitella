@@ -1,0 +1,8 @@
+.env*
+*.key
+backups/
+__pycache__/
+*.zip
+*.dump
+.ruff_cache/
+cert/

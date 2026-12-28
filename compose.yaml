@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: .env
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      COOKBOOK_HOST: "${COOKBOOK_HOST:-127.0.0.1}"
+      APP_PASSWORD: ${APP_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,ssl; urllib.request.urlopen('https://localhost:8000/login/',context=ssl.create_default_context(cafile='/cert/server.crt'),timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["${COOKBOOK_HOST:-127.0.0.1}:443:8000"]
+    volumes: [media:/data, ./cert:/cert:ro]
+    command: ["gunicorn","--bind=0.0.0.0:8000","--timeout=30","--workers=2","--certfile=/cert/server.crt","--keyfile=/data/server.key","wsgi:application"]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  database:
+    external: true
+    name: ${DB_VOLUME:-nepitella_database}
+  media:
+    external: true
+    name: ${MEDIA_VOLUME:-nepitella_media}

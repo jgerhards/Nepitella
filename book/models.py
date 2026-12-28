@@ -1,0 +1,38 @@
+from django.db import models
+from django.contrib.auth.models import User
+
+
+class Preferences(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    secret = models.TextField(blank=True)
+    last = models.BigIntegerField(default=-1)
+    offset = models.IntegerField(default=0)
+    overrides = models.JSONField(default=dict)
+    review = models.BooleanField(default=False)
+    manager = models.BooleanField(default=False)
+
+
+class Format(models.Model):
+    name = models.CharField(max_length=100)
+    fields = models.TextField()
+    current = models.BooleanField(default=True)
+
+
+class Recipe(models.Model):
+    owner = models.ForeignKey(User, on_delete=models.PROTECT)
+    private = models.BooleanField(default=False)
+    draft = models.BooleanField(default=True)
+    data = models.JSONField(default=dict)
+    version = models.PositiveIntegerField(default=0)
+    created = models.DateField(auto_now_add=True)
+    parent = models.ForeignKey("self", null=True, on_delete=models.PROTECT)
+    base = models.IntegerField(default=0)
+    form = models.ForeignKey(Format, null=True, on_delete=models.PROTECT)
+    image = models.ImageField(blank=True, upload_to="photos")
+
+
+class Revision(models.Model):
+    recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE)
+    author = models.ForeignKey(User, on_delete=models.PROTECT)
+    patch = models.BinaryField()
+    created = models.DateTimeField(auto_now_add=True)

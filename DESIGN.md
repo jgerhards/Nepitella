@@ -1,0 +1,10 @@
+# Design and maintenance
+Django, PostgreSQL and a browser client. Docker publishes HTTPS on the configured private address port 443. Network reachability depends on existing LAN and VPN routing. See TODO.md. Gunicorn has two synchronous workers with 30-second silence timeout. Docker restarts stopped processes unless deliberately stopped. Health checks report failures.
+
+book/views.py authenticates passwords and checks encrypted TOTP seeds for staff with a replay counter. User.is_staff represents maintainers. Preferences controls manager and hidden-content grants. accessible() scopes reads. The server strips editorial notes for visitors. Test changes with book/tests.py against a disposable PostgreSQL test database. Use an isolated privileged migration/test connection with DB_USER=postgres and APP_PASSWORD set to the database owner's password. The running web process uses nepitella_app. Run python -m django migrate through that privileged maintenance connection and bash provision.sh after schema changes.
+
+Recipe.data contains editable fields. Working copies point to a published parent and record the parent's version. The save endpoint locks rows, detects stale versions and records compressed reverse JSON patches on updates. History tracks document data only. Media files are re-encoded and served through authorized endpoints. Format versions remain linked by ID. Superseded versions are filtered for new recipes.
+
+client.js calculates totals in the browser. Run node check.js for allocation examples. Scaling currently uses decimal JavaScript arithmetic and one-word matching. Follow-up work should introduce stable allocation IDs, rational quantities and server-side validation. Current variations use prefixes and shared portions. Template descriptions feed prompt generation. Additional fields and translations are free text. Rich document editing, translation processing, per-ingredient suggestions and full portable archives are pending. No AI providers or credentials.
+
+The repository excludes all runtime configuration, keys, uploads and backups. Never commit live data.

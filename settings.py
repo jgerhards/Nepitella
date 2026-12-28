@@ -1,0 +1,53 @@
+import os
+
+SECRET_KEY = os.environ["SECRET_KEY"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", os.environ.get("COOKBOOK_HOST", "localhost")]
+ROOT_URLCONF = "book.views"
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "book",
+]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+DATABASES = {
+    "default": dict(
+        ENGINE="django.db.backends.postgresql",
+        NAME="postgres",
+        USER=os.getenv("DB_USER","nepitella_app"),
+        PASSWORD=os.environ["APP_PASSWORD"],
+        HOST="db",
+    )
+}
+TEMPLATES = [
+    dict(
+        BACKEND="django.template.backends.django.DjangoTemplates",
+        DIRS=["/app"],
+        OPTIONS={
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+            ]
+        },
+    )
+]
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_AGE = 43200
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+MEDIA_ROOT = "/data"
+TIME_ZONE = "UTC"
+LOGIN_URL = "/login/"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 4000000
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": "/tmp/limits",
+    }
+}

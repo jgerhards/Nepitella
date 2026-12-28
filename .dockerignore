@@ -1,0 +1,6 @@
+.env
+.git
+*.key
+backups
+.env.*
+cert/
