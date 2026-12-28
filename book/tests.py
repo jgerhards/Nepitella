@@ -80,10 +80,18 @@ class AccessTests(TestCase):
         session.save()
         fields = json.dumps(
             [
+                {"name": "Dough", "type": "ingredients", "description": ""},
                 {"name": "Method", "type": "list", "description": "Steps"},
                 {"name": "Photo", "type": "images", "description": ""},
             ]
         )
+        for invalid in [json.loads(fields)[1:], json.loads(fields) * 2]:
+            self.assertEqual(
+                self.api(
+                    "format", name="Invalid", fields=json.dumps(invalid)
+                ).status_code,
+                400,
+            )
         first = self.api("format", name="Baking", fields=fields).json()["id"]
         second = self.api("format", id=first, name="Baking", fields=fields).json()["id"]
         self.assertFalse(Format.objects.get(pk=first).current)
@@ -123,3 +131,10 @@ class AccessTests(TestCase):
             self.api("account", password="short", **values).status_code, 200
         )
         self.assertTrue(User.objects.get(username="guest").check_password("short"))
+
+    def test_language(self):
+        self.client.force_login(self.reader)
+        self.api("timer", language="de", offset=0, overrides="{}")
+        self.api("timer", offset=5, overrides="{}")
+        self.assertEqual(self.api("load").json()["language"], "de")
+        self.assertContains(self.client.get("/", secure=True), 'lang="de"')

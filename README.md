@@ -14,3 +14,9 @@ Run commands in the Nepitella checkout. Use docker compose ps, docker compose lo
 The host crontab runs backup.sh at 03:12 daily. Backups are local and unpruned. Store backup.key and .env separately and securely off-host along with copies of backups. SECRET_KEY is needed to decrypt authenticator seeds. To extract into an empty restricted directory, use openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -pass file:backup.key -in ARCHIVE | tar -xf - -C DIRECTORY. Restore db.dump with pg_restore into an empty database as postgres, run bash provision.sh for grants, restore media.tar under /data and verify before switching. Never overwrite live volumes during a restore drill.
 
 See DESIGN.md for boundaries and limitations.
+
+## Resources and language
+
+The web container has two synchronous workers and a 768 MiB memory limit with one CPU. Each image upload is limited to 20 megapixels. Decoding at four bytes per pixel takes about 76 MiB before resizing buffers. PostgreSQL gets 512 MiB and 0.75 CPU with 64 MiB shared buffers and 30 connections for the small household workload, migrations and backups. These are starting limits. Recheck peak use after adding new processing jobs.
+
+Choose English or German under Preferences. The interface language belongs to the account. Recipe text and authored template names retain their own language. Manual translations are a text field. Each template needs exactly one Ingredients field. Its label and position are editable. Stacked mode follows the template order and split mode places the ingredient list on the left.

@@ -5,6 +5,7 @@ import json
 import time
 import uuid
 import zlib
+from pathlib import Path
 
 import jsonpatch
 import pyotp
@@ -36,7 +37,7 @@ cipher = Fernet(
 @never_cache
 @transaction.atomic
 def signin(r):
-    context = {}
+    context = {"german": r.COOKIES.get("language") == "de"}
     if r.method == "POST":
         name = r.POST.get("username", "")
         key = "login-" + hashlib.sha256(name.encode()).hexdigest()
@@ -120,7 +121,8 @@ def serialize(row, user):
 @login_required
 @never_cache
 def home(r):
-    return render(r, "home.html")
+    pref, _ = Preferences.objects.get_or_create(user=r.user)
+    return render(r, "home.html", {"language": pref.language})
 
 
 @login_required
@@ -196,6 +198,7 @@ def api(r):
                 "staff": user.is_staff,
                 "manager": manager,
                 "review": review,
+                "language": pref.language,
                 "offset": pref.offset,
                 "overrides": pref.overrides,
                 "rows": [serialize(x, user) for x in rows.order_by("-id")],
@@ -218,7 +221,17 @@ def api(r):
     if action == "timer":
         pref.offset = int(r.POST["offset"])
         pref.overrides = json.loads(r.POST["overrides"])
-        pref.save(update_fields=["offset", "overrides"])
+        if "language" in r.POST:
+            if r.POST["language"] not in ("en", "de"):
+                return HttpResponse("Unknown language", status=400)
+            pref.language = r.POST["language"]
+            ok.set_cookie(
+                "language", pref.language, max_age=31536000, secure=True, samesite="Lax"
+            )
+        pref.save(
+            update_fields=["offset", "overrides"]
+            + (["language"] if "language" in r.POST else [])
+        )
         return ok
     if not user.is_staff:
         raise PermissionDenied
@@ -275,12 +288,15 @@ def api(r):
                     isinstance(f, dict)
                     and isinstance(f.get("name"), str)
                     and f["name"].strip()
-                    and f.get("type") in ("text", "list", "bullets", "images")
+                    and f.get("type")
+                    in ("text", "list", "bullets", "images", "ingredients")
                     and isinstance(f.get("description"), str)
                     for f in fields
                 )
             ):
                 raise ValueError
+            if sum(f["type"] == "ingredients" for f in fields) != 1:
+                return HttpResponse("Add exactly one ingredients field.", status=400)
         except (ValueError, KeyError):
             return HttpResponse(
                 "Enter a template name and at least one named field.", status=400
@@ -370,7 +386,15 @@ def api(r):
     return JsonResponse(serialize(row, user))
 
 
+def logo(request):
+    return FileResponse(
+        (Path(__file__).parent.parent / "flower.png").open("rb"),
+        content_type="image/png",
+    )
+
+
 urlpatterns = [
+    path("flower.png", logo),
     path("", home),
     path("login/", signin),
     path("api/", api),

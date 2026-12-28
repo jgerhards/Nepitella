@@ -7,7 +7,12 @@ require("node:vm").runInNewContext(
     src.indexOf("function parseIngredients"),
     src.indexOf("function read("),
   ) + "; expose(calculate)",
-  { lines, esc, expose: (fn) => (global.calculate = fn) },
+  {
+    lines,
+    esc,
+    translate: (value) => value,
+    expose: (fn) => (global.calculate = fn),
+  },
 );
 assert.match(
   calculate({ steps: "Mix flour (250 g)\nAdd flour (50 g)" }).list,

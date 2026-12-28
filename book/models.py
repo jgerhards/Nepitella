@@ -1,11 +1,12 @@
-from django.db import models
 from django.contrib.auth.models import User
+from django.db import models
 
 
 class Preferences(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     secret = models.TextField(blank=True)
     last = models.BigIntegerField(default=-1)
+    language = models.CharField(max_length=2, default="en")
     offset = models.IntegerField(default=0)
     overrides = models.JSONField(default=dict)
     review = models.BooleanField(default=False)

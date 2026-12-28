@@ -83,7 +83,7 @@ async function post(action, fields = {}) {
   });
   if (res.redirected) {
     location.reload();
-    throw Error("Sign in again");
+    throw Error(translate("Sign in again"));
   }
   if (!res.ok)
     throw Error(
@@ -96,7 +96,7 @@ async function post(action, fields = {}) {
 let errorTimeout;
 function showError(message) {
   clearTimeout(errorTimeout);
-  el("alert").textContent = message;
+  el("alert").textContent = translate(message);
   errorTimeout = setTimeout(() => (el("alert").textContent = ""), 3800);
 }
 window.onunhandledrejection = (e) => showError(e.reason.message);
@@ -104,7 +104,11 @@ window.onbeforeunload = (e) => {
   if (dirty || saving || uploads) e.preventDefault();
 };
 function leave() {
-  if (uploads || saving || (dirty && !confirm("Discard unsaved changes?")))
+  if (
+    uploads ||
+    saving ||
+    (dirty && !confirm(translate("Discard unsaved changes?")))
+  )
     return false;
   clearTimeout(autosave);
   editing = dirty = false;
@@ -123,7 +127,10 @@ function download(data, name = "nepitella.json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 const find = (id) => state.rows.find((x) => x.id === id);
-async function library(drafts = false) {
+async function landing() {
+  await library(false, true);
+}
+async function library(drafts = false, start = false) {
   if (!leave()) return;
   if (reviewing) {
     await post("review", { show: "no" });
@@ -131,29 +138,62 @@ async function library(drafts = false) {
   }
   state = await post("load");
   el("nav").innerHTML =
-    btn("Recipes", "library()") +
+    btn(translate("Recipes"), "library()") +
     (state.staff
-      ? btn("Drafts", "library(true)") +
-        btn("Templates", "templates()") +
-        (state.manager ? btn("Accounts", "accounts()") : "") +
-        btn("+ New recipe", "edit()", true)
+      ? btn(translate("Drafts"), "library(true)") +
+        btn(translate("Templates"), "templates()") +
+        (state.manager ? btn(translate("Accounts"), "accounts()") : "") +
+        btn(translate("+ New recipe"), "edit()", true)
       : "") +
-    btn("Preferences", "preferences()");
+    btn(translate("Preferences"), "preferences()");
+  if (start) {
+    const recent = state.rows.filter((x) => !x.draft).slice(0, 6);
+    app.innerHTML =
+      "<section class=welcome><div><h1>" +
+      translate("My cookbook") +
+      "</h1><div class=row>" +
+      btn(translate("Browse recipes"), "library()", true) +
+      (state.staff ? btn(translate("New recipe"), "edit()") : "") +
+      '</div></div><img src="/flower.png" alt=""></section><h2>' +
+      translate(
+        recent.length
+          ? translate("Recently added")
+          : translate("Your cookbook is empty"),
+      ) +
+      "</h2><div class=grid id=cards></div>";
+    el("cards").innerHTML = cards(recent);
+    return;
+  }
   app.innerHTML =
     (state.review
-      ? btn("Show hidden recipes", "hiddenRecipes()") +
+      ? btn(translate("Show hidden recipes"), "hiddenRecipes()") +
         "<div id=hiddenRows></div>"
       : "") +
     '<div class=row><h1 style="margin-right:auto">' +
-    (drafts ? "Drafts" : "My cookbook") +
+    (drafts ? translate("Drafts") : translate("My cookbook")) +
     "</h1>" +
-    btn("Export results", "download(results)") +
-    '</div><input id=query placeholder="Search title, ingredients, tags or instructions…"><details><summary>Advanced search</summary><div class=grid>' +
-    ["title", "tags", "category"].map((k) => input(k, k)).join("") +
-    input("after", "Added from", "", "date") +
-    input("before", "Added through", "", "date") +
+    btn(translate("Export results"), "download(results)") +
+    '</div><input id=query placeholder="' +
+    translate("Search title, ingredients, tags or instructions…") +
+    '"><details><summary>' +
+    translate("Advanced search") +
+    "</summary><div class=grid>" +
+    ["title", "tags", "category"]
+      .map((k) =>
+        input(
+          k,
+          {
+            title: translate("Title"),
+            tags: translate("Tags"),
+            category: translate("Category"),
+          }[k],
+        ),
+      )
+      .join("") +
+    input("after", translate("Added from"), "", "date") +
+    input("before", translate("Added through"), "", "date") +
     "</div></details>" +
-    (drafts ? check("mine", "Only my drafts", true) : "") +
+    (drafts ? check("mine", translate("Only my drafts"), true) : "") +
     "<div class=grid id=cards></div>";
   app.oninput = () => search(drafts);
   search(drafts);
@@ -173,68 +213,80 @@ function search(drafts) {
       ),
   );
   el("cards").innerHTML =
-    results
-      .map(
-        (x) =>
-          '<article onclick="read(' +
-          x.id +
-          ')">' +
-          (x.image ? '<img src="/photo/' + x.id + '/">' : "") +
-          "<small>" +
-          esc(x.data.category) +
-          " · " +
-          x.date.split("-").reverse().join("-") +
-          "</small><h2>" +
-          esc(x.data.title || "Untitled draft") +
-          "</h2>" +
-          esc(x.data.tags) +
-          (x.private ? " · Private" : "") +
-          "</article>",
-      )
-      .join("") ||
+    cards(results) ||
     "<section><h2>" +
-      (state.rows.length ? "No matches" : "Your cookbook is empty") +
+      (state.rows.length
+        ? translate("No matches")
+        : translate("Your cookbook is empty")) +
       "</h2>" +
-      (state.staff ? btn("Write a recipe", "edit()", true) : "") +
+      (state.staff ? btn(translate("Write a recipe"), "edit()", true) : "") +
       "</section>";
+}
+function cards(results) {
+  return results
+    .map(
+      (x) =>
+        '<article onclick="read(' +
+        x.id +
+        ')">' +
+        (x.image ? '<img src="/photo/' + x.id + '/">' : "") +
+        "<small>" +
+        esc(x.data.category) +
+        " · " +
+        x.date.split("-").reverse().join("-") +
+        "</small><h2>" +
+        esc(x.data.title || translate("Untitled draft")) +
+        "</h2>" +
+        esc(x.data.tags) +
+        (x.private ? translate(" · Private") : "") +
+        "</article>",
+    )
+    .join("");
 }
 function templates() {
   if (!leave()) return;
   app.innerHTML =
-    "<h1>Templates</h1><section>" + templatePanel() + "</section>";
+    "<h1>" +
+    translate("Templates") +
+    "</h1><section>" +
+    templatePanel() +
+    "</section>";
   openTemplate("");
 }
 function accounts() {
   if (!state.manager || !leave()) return;
   app.innerHTML =
-    "<h1>Accounts</h1><section>" +
+    "<h1>" +
+    translate("Accounts") +
+    "</h1><section>" +
     state.accounts
       .map(
         (a) =>
           "<p class=row><strong>" +
           esc(a.username) +
           "</strong> · " +
-          (a.is_staff ? "Maintainer" : "Visitor") +
+          (a.is_staff ? translate("Maintainer") : translate("Visitor")) +
           " · " +
-          (a.is_active ? "Active" : "Inactive") +
-          btn("View", "account(" + a.id + ",true)") +
+          (a.is_active ? translate("Active") : translate("Inactive")) +
+          btn(translate("View"), "account(" + a.id + ",true)") +
           (a.is_superuser || a.id === state.uid
             ? ""
-            : btn("Edit", "account(" + a.id + ")")) +
+            : btn(translate("Edit"), "account(" + a.id + ")")) +
           "</p>",
       )
       .join("") +
-    btn("Create account", "account()", true) +
+    btn(translate("Create account"), "account()", true) +
     "<div id=account></div></section>";
 }
 async function hiddenRecipes() {
-  if (!confirm("Show hidden recipes? You might spoil a surprise.")) return;
+  if (!confirm(translate("Show hidden recipes? You might spoil a surprise.")))
+    return;
   await post("review", { show: "yes" });
   reviewing = true;
   state = await post("load");
   el("hiddenRows").innerHTML = state.rows
     .filter((x) => x.private)
-    .map((x) => btn(x.data.title || "Draft", "read(" + x.id + ")"))
+    .map((x) => btn(x.data.title || translate("Draft"), "read(" + x.id + ")"))
     .join("");
 }
 function account(id, readOnly = false) {
@@ -243,29 +295,42 @@ function account(id, readOnly = false) {
     "<fieldset " +
     (readOnly ? "disabled" : "") +
     "><legend>" +
-    (readOnly ? "Account settings" : id ? "Edit account" : "New account") +
+    (readOnly
+      ? translate("Account settings")
+      : id
+        ? translate("Edit account")
+        : translate("New account")) +
     "</legend>" +
     (id
       ? esc(a.username)
-      : input("username", "Username") +
-        input("password", "Temporary password", "", "password")) +
-    "<select id=role><option>visitor</option><option " +
+      : input("username", translate("Username")) +
+        input("password", translate("Temporary password"), "", "password")) +
+    '<select id=role><option value="visitor">' +
+    translate("Visitor") +
+    '</option><option value="maintainer" ' +
     (a.is_staff ? "selected" : "") +
-    ">maintainer</option></select>" +
-    check("active", "Active", a.is_active ?? true) +
+    ">" +
+    translate("Maintainer") +
+    "</option></select>" +
+    check("active", translate("Active"), a.is_active ?? true) +
     check(
       "manager",
-      "Manage accounts and permissions",
+      translate("Manage accounts and permissions"),
       a.is_superuser || a.preferences__manager,
     ) +
     check(
       "review",
-      "Review hidden recipes",
+      translate("Review hidden recipes"),
       a.is_superuser || a.preferences__review,
     ) +
     "</fieldset>" +
-    (readOnly ? "" : btn("Save", "saveAccount(" + (id || 0) + ")", true)) +
-    btn(readOnly ? "Close" : "Cancel", "el('account').replaceChildren()");
+    (readOnly
+      ? ""
+      : btn(translate("Save"), "saveAccount(" + (id || 0) + ")", true)) +
+    btn(
+      readOnly ? translate("Close") : translate("Cancel"),
+      "el('account').replaceChildren()",
+    );
   el("account").scrollIntoView?.({ block: "nearest" });
 }
 async function saveAccount(id) {
@@ -281,26 +346,42 @@ async function saveAccount(id) {
   state = await post("load");
   accounts();
 }
+const ingredientField = {
+  type: "ingredients",
+  name: translate("Ingredients"),
+  description: "",
+};
 const classic = [
+  ingredientField,
   {
-    name: "Cooking notes",
+    name: translate("Cooking notes"),
     type: "bullets",
-    description: "Equipment and oven settings",
+    description: translate("Equipment and oven settings"),
   },
   {
-    name: "Preparation",
+    name: translate("Preparation"),
     type: "list",
-    description:
+    description: translate(
       "One step per line. Use Tab twice to complete an ingredient and amount.",
+    ),
   },
 ];
 const types = {
-  text: "Free text",
-  bullets: "Bullet points",
-  list: "Numbered list",
-  images: "Images",
+  ingredients: translate("Ingredients"),
+  text: translate("Free text"),
+  bullets: translate("Bullet points"),
+  list: translate("Numbered list"),
+  images: translate("Images"),
 };
+function withIngredients(rows) {
+  return rows.some((row) => row.type === "ingredients")
+    ? rows
+    : [ingredientField, ...rows];
+}
 function schema(id) {
+  return withIngredients(rawSchema(id));
+}
+function rawSchema(id) {
   const raw = state.formats.find((f) => f.id == id)?.fields;
   if (!raw) return classic;
   if (raw.trim().startsWith("[")) {
@@ -335,10 +416,14 @@ function templateOptions(selected) {
 }
 function templatePanel() {
   return (
-    '<div class=row><select aria-label="Select template" id=templateChoice onchange="openTemplate(this.value)"><option value="">New template</option>' +
+    '<div class=row><select aria-label="' +
+    translate("Select template") +
+    '" id=templateChoice onchange="openTemplate(this.value)"><option value="">' +
+    translate("New template") +
+    "</option>" +
     templateOptions() +
     "</select>" +
-    btn("+ New template", 'openTemplate("")') +
+    btn(translate("+ New template"), 'openTemplate("")') +
     "</div><div id=templateEditor></div>"
   );
 }
@@ -346,11 +431,17 @@ function openTemplate(id) {
   const f = state.formats.find((x) => x.id == id);
   el("templateChoice").value = id;
   el("templateEditor").innerHTML =
-    input("name", "Template name", f?.name) +
+    input("name", translate("Template name"), f?.name) +
     '<div id=templateRows></div><div class=row style="margin-top:16px">' +
-    btn("+ Add field", "addField()") +
-    btn(f ? "Save new version" : "Create template", "saveFormat()", true) +
-    (f ? btn("Copy transcription prompt", "copyPrompt(" + f.id + ")") : "") +
+    btn(translate("+ Add field"), "addField()") +
+    btn(
+      f ? translate("Save new version") : translate("Create template"),
+      "saveFormat()",
+      true,
+    ) +
+    (f
+      ? btn(translate("Copy transcription prompt"), "copyPrompt(" + f.id + ")")
+      : "") +
     "</div>";
   schema(id).forEach(addField);
 }
@@ -359,9 +450,15 @@ function addField(field = { name: "", type: "text", description: "" }) {
   const row = document.createElement("div");
   row.className = "templateRow";
   row.innerHTML =
-    '<span class=handle title="Drag to reorder" draggable=true>⠿</span><label>Name<input value="' +
+    '<span class=handle title="' +
+    translate("Drag to reorder") +
+    '" draggable=true>⠿</span><label>' +
+    translate("Name") +
+    '<input value="' +
     esc(field.name) +
-    '"></label><label>Type<select>' +
+    '"></label><label>' +
+    translate("Type") +
+    "<select>" +
     Object.entries(types)
       .map(
         ([k, v]) =>
@@ -374,9 +471,19 @@ function addField(field = { name: "", type: "text", description: "" }) {
           "</option>",
       )
       .join("") +
-    "</select></label><label>Description<textarea>" +
+    "</select></label><label>" +
+    translate("Description") +
+    "<textarea>" +
     esc(field.description) +
-    '</textarea></label><div class=row><button title="Move up">↑</button><button title="Move down">↓</button><button title="Remove field">Remove</button></div>';
+    '</textarea></label><div class=row><button title="' +
+    translate("Move up") +
+    '">↑</button><button title="' +
+    translate("Move down") +
+    '">↓</button><button title="' +
+    translate("Remove field") +
+    '">' +
+    translate("Remove") +
+    "</button></div>";
   const [up, down, remove] = row.querySelectorAll("button");
   up.onclick = () => row.previousElementSibling?.before(row);
   down.onclick = () => row.nextElementSibling?.after(row);
@@ -413,6 +520,8 @@ async function saveFormat() {
     type: row.querySelector("select").value,
     description: row.querySelector("textarea").value,
   }));
+  if (rows.filter((row) => row.type === "ingredients").length !== 1)
+    return showError(translate("Add exactly one ingredients field."));
   const saved = await post("format", {
     id: val("templateChoice"),
     name: val("name"),
@@ -435,15 +544,51 @@ function ingredientItem(item = {}) {
   const row = document.createElement("li");
   row.dataset.group = item.group || "";
   row.innerHTML =
-    '<div class="ingredient"><input aria-label="Ingredient name" placeholder="Ingredient" value="' +
+    '<div class="ingredient"><input aria-label="' +
+    translate("Ingredient name") +
+    '" placeholder="' +
+    translate("Ingredient") +
+    '" value="' +
     esc(item.name) +
-    '"><input aria-label="Quantity" placeholder="Qty" inputmode="decimal" value="' +
+    '"><input aria-label="' +
+    translate("Quantity") +
+    '" placeholder="' +
+    translate("Qty") +
+    '" inputmode="decimal" value="' +
     esc(item.n) +
-    '"><input aria-label="Unit" placeholder="Unit" value="' +
+    '"><input aria-label="' +
+    translate("Unit") +
+    '" placeholder="' +
+    translate("Unit") +
+    '" value="' +
     esc(item.unit) +
-    '"><select aria-label="Rounding" title="Rounding"><option value="">Automatic</option><option value="exact">Exact</option><option value="whole">Whole only</option><option value="up">Round up</option><option value="fixed">Fixed</option></select><details><summary>Alias</summary><input aria-label="Alias in steps" placeholder="Short name in steps" value="' +
+    '"><select aria-label="' +
+    translate("Rounding") +
+    '" title="' +
+    translate("Rounding") +
+    '"><option value="">' +
+    translate("Automatic") +
+    '</option><option value="exact">' +
+    translate("Exact") +
+    '</option><option value="whole">' +
+    translate("Whole only") +
+    '</option><option value="up">' +
+    translate("Round up") +
+    '</option><option value="fixed">' +
+    translate("Fixed") +
+    "</option></select><details><summary>" +
+    translate("Alias") +
+    '</summary><input aria-label="' +
+    translate("Alias in steps") +
+    '" placeholder="' +
+    translate("Short name in steps") +
+    '" value="' +
     esc(item.alias) +
-    '"></details><button title="Remove ingredient" aria-label="Remove ingredient">×</button></div>';
+    '"></details><button title="' +
+    translate("Remove ingredient") +
+    '" aria-label="' +
+    translate("Remove ingredient") +
+    '">×</button></div>';
   row.querySelector("select").value = item.policy || "";
   row.querySelector("button").onclick = () => {
     row.remove();
@@ -492,7 +637,7 @@ function listItem(value) {
   const t = document.createElement("textarea");
   t.rows = 1;
   t.value = value;
-  t.setAttribute("aria-label", "List item");
+  t.setAttribute("aria-label", translate("List item"));
   item.append(t);
   t.onfocus = () => {
     item.closest(".autoList").active = t;
@@ -583,7 +728,9 @@ function imageField(row, key) {
   return (
     "<div class=sectionField><h2>" +
     esc(row.name) +
-    "</h2><small>Images · " +
+    "</h2><small>" +
+    translate("Images · ") +
+    "" +
     esc(row.description) +
     '</small><input type=hidden id="' +
     key +
@@ -591,7 +738,11 @@ function imageField(row, key) {
     esc(row.value) +
     '"><div class=imageDrop tabindex=0 data-key="' +
     key +
-    '">Click here and paste a photo or choose files<input type=file multiple accept="image/png,image/jpeg,image/webp" aria-label="Choose images"></div><div class=gallery id="' +
+    '">' +
+    translate("Click here and paste a photo or choose files") +
+    '<input type=file multiple accept="image/png,image/jpeg,image/webp" aria-label="' +
+    translate("Choose images") +
+    '"></div><div class=gallery id="' +
     key +
     'Gallery"></div></div>'
   );
@@ -603,7 +754,8 @@ function gallery(key) {
   const markers = lines(source.value);
   markers.forEach((marker, i) => {
     const figure = document.createElement("figure");
-    figure.innerHTML = fmt(marker) + "<button>Remove</button>";
+    figure.innerHTML =
+      fmt(marker) + "<button>" + translate("Remove") + "</button>";
     figure.querySelector("button").onclick = () => {
       markers.splice(i, 1);
       source.value = markers.join("\n");
@@ -618,7 +770,7 @@ async function addPhotos(drop, files) {
   const source = el(key);
   for (const image of files) {
     uploads++;
-    el("status").textContent = "Adding image…";
+    el("status").textContent = translate("Adding image…");
     try {
       const { token } = await post("paste", { image });
       if (!source.isConnected) return;
@@ -636,11 +788,19 @@ async function addPhotos(drop, files) {
 
 function drawSections(d = {}) {
   const previous = sections(d);
-  const rows = previous.length ? previous : schema(val("form"));
+  const rows = withIngredients(
+    previous.length ? previous : schema(val("form")),
+  );
+  const panel = el("ingredientPanel");
+  const ingredient = rows.find((f) => f.type === "ingredients");
+  panel.querySelector("h2").textContent = ingredient.name;
+  panel.querySelector(".description").textContent = ingredient.description;
   let hasNotes = false,
     hasSteps = false;
   el("recipeSections").innerHTML = rows
     .map((row, i) => {
+      if (row.type === "ingredients")
+        return '<div class="ingredientSlot"></div>';
       if (row.type === "images") return imageField(row, "section" + i);
       const numbered = row.type === "list";
       const fallback =
@@ -659,14 +819,14 @@ function drawSections(d = {}) {
         esc(types[row.type]) +
         "</small><div class=row>" +
         btn(
-          "↶ Undo",
+          translate("↶ Undo"),
           "writingTarget('" + key + "').focus();document.execCommand('undo')",
         ) +
         btn(
-          "↷ Redo",
+          translate("↷ Redo"),
           "writingTarget('" + key + "').focus();document.execCommand('redo')",
         ) +
-        btn("Bold", "bold('" + key + "')") +
+        btn(translate("Bold"), "bold('" + key + "')") +
         "</div>" +
         area(key, row.description, row.value ?? fallback) +
         "</div>"
@@ -674,8 +834,10 @@ function drawSections(d = {}) {
     })
     .join("");
   el("recipeSections").rows = rows;
+  placeIngredients(panel);
   rows.forEach((row, i) => {
     const key = "section" + i;
+    if (row.type === "ingredients") return;
     if (row.type === "images") {
       const drop = el(key).nextElementSibling;
       drop.querySelector("input").onchange = async (e) => {
@@ -724,7 +886,7 @@ async function pastePhoto(e) {
     end = target.selectionEnd;
   const original = target.value;
   uploads++;
-  el("status").textContent = "Adding image…";
+  el("status").textContent = translate("Adding image…");
   try {
     const { token } = await post("paste", { image });
     if (!target.isConnected) return;
@@ -761,8 +923,10 @@ function previews() {
 }
 function renderSections(d) {
   let index = 0;
-  return sections(d)
+  return withIngredients(sections(d))
     .map((row) => {
+      if (row.type === "ingredients")
+        return '<div class="ingredientSlot"></div>';
       if (!row.value?.trim()) return "";
       const title = "<h2>" + esc(row.name) + "</h2>";
       if (row.type === "text" || row.type === "images")
@@ -829,8 +993,15 @@ function documentData() {
       .join("\n"),
   };
 }
+function placeIngredients(panel) {
+  const layout = el("layout"),
+    slot = layout.querySelector(".ingredientSlot");
+  if (slot && !layout.classList.contains("split")) slot.append(panel);
+  else layout.prepend(panel);
+}
 function toggleLayout() {
   el("layout").classList.toggle("split");
+  placeIngredients(el("ingredientPanel"));
   localStorage.split = el("layout").classList.contains("split") ? "yes" : "no";
 }
 function edit(id) {
@@ -840,11 +1011,13 @@ function edit(id) {
   const d = current.data;
   app.innerHTML =
     "<h1>" +
-    (id ? "Edit recipe" : "New recipe") +
+    (id ? translate("Edit recipe") : translate("New recipe")) +
     "</h1><div class=row>" +
-    btn("Layout", "toggleLayout()") +
-    check("private", "Private", current.private) +
-    '<select id=form><option value="">Classic</option>' +
+    btn(translate("Layout"), "toggleLayout()") +
+    check("private", translate("Private"), current.private) +
+    '<select id=form><option value="">' +
+    translate("Classic") +
+    "</option>" +
     state.formats
       .filter((f) => f.current || f.id === current.form)
       .map(
@@ -859,39 +1032,57 @@ function edit(id) {
       )
       .join("") +
     "</select></div><section>" +
-    input("title", "Title", d.title) +
+    input("title", translate("Title"), d.title) +
     "<div class=grid>" +
-    input("base", "Default portions", d.base || 1, "number") +
-    input("language", "Authored in", d.language || "English") +
-    input("category", "Categories · Cakes / Chocolate", d.category) +
-    input("tags", "Tags", d.tags) +
+    input("base", translate("Default portions"), d.base || 1, "number") +
+    input(
+      "language",
+      translate("Authored in"),
+      d.language || (german ? "Deutsch" : "English"),
+    ) +
+    input("category", translate("Categories · Cakes / Chocolate"), d.category) +
+    input("tags", translate("Tags"), d.tags) +
     '</div></section><div id=layout class="' +
     (localStorage.split === "yes" ? "split" : "") +
-    '"><section><h2>Ingredients</h2>' +
+    '"><section id="ingredientPanel" class="ingredientPanel"><h2></h2><small class="description"></small>' +
     '<ul class="ingredients" tabindex="-1" id="ingredients"></ul>' +
-    btn("+ Add ingredient", "addIngredient()") +
-    "<p><small>Leave quantity blank to use the amounts in the steps.</small></p><h3>Total required</h3><div id=total></div></section><section><div id=recipeSections></div></section></div><div id=commentsLayout><section><h2>Cooking comments</h2>" +
-    area("comments", "Visible while cooking", d.comments) +
-    "</section><section><h2>Editing comments</h2>" +
-    area("editorial", "Maintainers only", d.editorial) +
-    "</section></div><details><summary>Photo, links and translations</summary>" +
-    input("image", "Photo", "", "file") +
-    input("caption", "Caption", d.caption) +
-    input("links", "Related recipe IDs, comma separated", d.links) +
-    area("translations", "Manual translations", d.translations) +
-    area("extras", "Additional sections", d.extras) +
+    btn(translate("+ Add ingredient"), "addIngredient()") +
+    "<p><small>" +
+    translate("Leave quantity blank to use the amounts in the steps.") +
+    "</small></p><h3>" +
+    translate("Total required") +
+    "</h3><div id=total></div></section><section><div id=recipeSections></div></section></div><div id=commentsLayout><section><h2>" +
+    translate("Cooking comments") +
+    "</h2>" +
+    area("comments", translate("Visible while cooking"), d.comments) +
+    "</section><section><h2>" +
+    translate("Editing comments") +
+    "</h2>" +
+    area("editorial", translate("Maintainers only"), d.editorial) +
+    "</section></div><details><summary>" +
+    translate("Photo, links and translations") +
+    "</summary>" +
+    input("image", translate("Photo"), "", "file") +
+    input("caption", translate("Caption"), d.caption) +
+    input("links", translate("Related recipe IDs, comma separated"), d.links) +
+    area("translations", translate("Manual translations"), d.translations) +
+    area("extras", translate("Additional sections"), d.extras) +
     '</details><div id=issues></div><div class="row bar"><span id=status></span>' +
-    btn("Check", "validate()") +
-    btn("Save draft", "save(false)") +
-    btn("Publish", "save(true)", true) +
-    btn("Export", "download(documentData())") +
+    btn(translate("Check"), "validate()") +
+    btn(translate("Save draft"), "save(false)") +
+    btn(translate("Publish"), "save(true)", true) +
+    btn(translate("Export"), "download(documentData())") +
     "</div>";
   drawSections(d);
   let selected = val("form");
   el("form").onchange = () => {
     if (
       sectionData().some((f) => f.value.trim()) &&
-      !confirm("Changing template clears the current section text. Continue?")
+      !confirm(
+        translate(
+          "Changing template clears the current section text. Continue?",
+        ),
+      )
     ) {
       el("form").value = selected;
       return;
@@ -980,23 +1171,29 @@ function validate() {
     problems
       .map((k) =>
         btn(
-          "Check " + k,
+          translate("Check ") + k,
           (k.startsWith("section") ? "writingTarget" : "el") +
             "('" +
             k +
             "').focus()",
         ),
       )
-      .join("") || "Checks passed";
+      .join("") || translate("Checks passed");
   return problems.length === 0;
 }
 async function save(publish) {
   if (uploads) {
-    el("status").textContent = "Wait for the image to finish uploading";
+    el("status").textContent = translate(
+      "Wait for the image to finish uploading",
+    );
     return;
   }
   if (saving || !editing) return;
-  if (publish && !validate() && !confirm("Save with formatting warnings?"))
+  if (
+    publish &&
+    !validate() &&
+    !confirm(translate("Save with formatting warnings?"))
+  )
     return;
   clearTimeout(autosave);
   saving = true;
@@ -1013,10 +1210,10 @@ async function save(publish) {
       ...(files.length ? { image: files[0] } : {}),
     });
     el("image").value = "";
-    el("status").textContent = "Saved";
+    el("status").textContent = translate("Saved");
   } catch (e) {
     dirty = true;
-    el("status").textContent = e.message;
+    el("status").textContent = translate(e.message);
     throw e;
   } finally {
     saving = false;
@@ -1065,7 +1262,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
       !item.name ||
       (item.n && (!Number.isFinite(Number(item.n)) || Number(item.n) < 0))
     )
-      issues.push(item.name || "Missing ingredient name");
+      issues.push(item.name || translate("Missing ingredient name"));
     else add(item.name, item.n, item.unit, item.policy, item.group, item.alias);
   }
   const active = Object.values(choices).filter((x) => x > 0).length;
@@ -1089,7 +1286,8 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
           item.allocated = true;
           if (!amount) return "";
           if (!item.unit) item.unit = unit;
-          if (unit && item.unit !== unit) issues.push("Units for " + word);
+          if (unit && item.unit !== unit)
+            issues.push(translate("Units for ") + word);
           const scaled = rounded(
             item,
             +n.replace(",", ".") *
@@ -1122,7 +1320,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
           ),
       ) > 0.00001
     )
-      issues.push(item.name + " allocation mismatch");
+      issues.push(item.name + translate(" allocation mismatch"));
     const n = item.allocated
       ? item.used
       : rounded(
@@ -1134,18 +1332,21 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     const k = name + "|" + item.unit;
     totals.set(k, { name, unit: item.unit, n: (totals.get(k)?.n || 0) + n });
   }
-  const list = [...totals.values()]
-    .map(
-      (x) =>
-        "<p>" +
-        esc(x.name) +
-        " <b>" +
-        esc(x.n ? +x.n.toFixed(4) : "") +
-        " " +
-        esc(x.unit) +
-        "</b></p>",
-    )
-    .join("");
+  const list =
+    "<ul>" +
+    [...totals.values()]
+      .map(
+        (x) =>
+          "<li>" +
+          esc(x.name) +
+          " <b>" +
+          esc(x.n ? +x.n.toFixed(4) : "") +
+          " " +
+          esc(x.unit) +
+          "</b></li>",
+      )
+      .join("") +
+    "</ul>";
   return { items, list, steps, issues };
 }
 function read(id) {
@@ -1158,33 +1359,45 @@ function read(id) {
     esc(d.category) +
     " · " +
     esc(d.language) +
-    " (authored in)</small><h1>" +
+    "" +
+    translate(" (authored in)") +
+    "</small><h1>" +
     esc(d.title) +
     "</h1><div class=row>" +
     (state.staff
-      ? btn("Edit", "edit(" + id + ")") + btn("History", "historyList()")
+      ? btn(translate("Edit"), "edit(" + id + ")") +
+        btn(translate("History"), "historyList()")
       : "") +
-    btn("Layout", "toggleLayout()") +
-    btn("Keep awake", "awake(this)") +
-    btn("Start cooking", "guide(0)", true) +
-    btn("Export", "download(current)") +
+    btn(translate("Layout"), "toggleLayout()") +
+    btn(translate("Keep awake"), "awake(this)") +
+    btn(translate("Start cooking"), "guide(0)", true) +
+    btn(translate("Export"), "download(current)") +
     "</div><div id=history></div><div class=row id=options>" +
-    input("portions", "Portions", d.base || 1, "number") +
+    input("portions", translate("Portions"), d.base || 1, "number") +
     '</div><div id=layout class="' +
     (localStorage.split === "yes" ? "split" : "") +
-    '"><section><h2>Ingredients</h2><div id=amounts></div></section><section>' +
+    '"><section id="ingredientPanel" class="ingredientPanel"><h2>' +
+    esc(
+      withIngredients(sections(d)).find((f) => f.type === "ingredients").name,
+    ) +
+    "</h2><div id=amounts></div></section><section>" +
     (current.image
       ? '<img src="/photo/' + id + '/"><small>' + esc(d.caption) + "</small>"
       : "") +
     (sections(d).length
       ? '<div id="renderedSections"></div><pre>'
       : (d.notes
-          ? "<h2>Cooking notes</h2><ul>" +
+          ? "<h2>" +
+            translate("Cooking notes") +
+            "</h2><ul>" +
             lines(d.notes)
               .map((x) => "<li>" + fmt(x) + "</li>")
               .join("") +
             "</ul>"
-          : "") + "<h2>Preparation</h2><ol id=instructions></ol><pre>") +
+          : "") +
+        "<h2>" +
+        translate("Preparation") +
+        "</h2><ol id=instructions></ol><pre>") +
     fmt(d.comments) +
     "\n" +
     fmt(d.extras) +
@@ -1205,13 +1418,16 @@ let plan;
 function update() {
   const d = current.data;
   plan = calculate(d, +val("portions"));
-  if (+val("portions") <= 0) plan.issues.push("Portions");
+  if (+val("portions") <= 0) plan.issues.push(translate("Portions"));
   el("amounts").innerHTML = plan.issues.length
-    ? "Choose compatible portions or units for " + esc(plan.issues.join(", "))
+    ? translate("Choose compatible portions or units for ") +
+      esc(plan.issues.join(", "))
     : plan.list;
-  if (el("renderedSections"))
+  if (el("renderedSections")) {
+    const panel = el("ingredientPanel");
     el("renderedSections").innerHTML = renderSections(d);
-  else
+    placeIngredients(panel);
+  } else
     el("instructions").innerHTML = plan.issues.length
       ? ""
       : plan.steps.map((s) => "<li>" + stepText(s) + "</li>").join("");
@@ -1245,9 +1461,11 @@ function guide(i) {
   g.hidden = false;
   el("layout").hidden = true;
   g.innerHTML =
-    "<section>Step " +
+    "<section>" +
+    translate("Step ") +
+    "" +
     (step + 1) +
-    " of " +
+    translate(" of ") +
     plan.steps.length +
     "<p class=step>" +
     stepText(plan.steps[step]) +
@@ -1255,9 +1473,9 @@ function guide(i) {
     fmt(current.data.comments) +
     '</section><div class="row bar">' +
     btn("←", "guide(Math.max(0,step-1))") +
-    btn("All steps", "guide(-1)") +
+    btn(translate("All steps"), "guide(-1)") +
     btn(
-      step === plan.steps.length - 1 ? "Finish" : "→",
+      step === plan.steps.length - 1 ? translate("Finish") : "→",
       step === plan.steps.length - 1 ? "guide(-1)" : "guide(step+1)",
       true,
     ) +
@@ -1275,15 +1493,17 @@ async function awake(b) {
     return;
   }
   lock = await navigator.wakeLock.request("screen");
-  b.textContent = "Awake ✓";
-  lock.onrelease = () => (b.textContent = "Keep awake");
+  b.textContent = translate("Awake ✓");
+  lock.onrelease = () => (b.textContent = translate("Keep awake"));
 }
 let timers = JSON.parse(localStorage.timers || "[]"),
   audio;
 function timer(index, seconds) {
   const key = current.id + "-" + index;
   const override = prompt(
-    "Personal adjustment in seconds for this step. Blank uses your default (" +
+    translate(
+      "Personal adjustment in seconds for this step. Blank uses your default (",
+    ) +
       state.offset +
       " s).",
     state.overrides[key] ?? "",
@@ -1325,7 +1545,7 @@ setInterval(() => {
           ? Math.floor(seconds / 60) +
             ":" +
             String(seconds % 60).padStart(2, "0")
-          : "Done") +
+          : translate("Done")) +
         btn(
           "×",
           "timers.splice(" +
@@ -1339,24 +1559,33 @@ setInterval(() => {
 function preferences() {
   if (!leave()) return;
   app.innerHTML =
-    "<h1>Preferences</h1><section>" +
+    "<h1>" +
+    translate("Preferences") +
+    "</h1><section>" +
+    "<label>" +
+    translate("Interface language") +
+    ' <select id="interfaceLanguage"><option value="en">English</option><option value="de" ' +
+    (state.language === "de" ? "selected" : "") +
+    ">Deutsch</option></select></label><p></p>" +
     input(
       "offset",
-      "Personal timer adjustment in seconds",
+      translate("Personal timer adjustment in seconds"),
       state.offset,
       "number",
     ) +
-    check("sound", "Timer sound", localStorage.sound !== "off") +
-    btn("Save", "savePrefs()", true) +
+    check("sound", translate("Timer sound"), localStorage.sound !== "off") +
+    btn(translate("Save"), "savePrefs()", true) +
     "</section>";
 }
 async function savePrefs() {
   localStorage.sound = yes("sound") === "yes" ? "on" : "off";
   await post("timer", {
+    language: val("interfaceLanguage"),
     offset: +val("offset"),
     overrides: JSON.stringify(state.overrides),
   });
-  library();
+  if (state.language !== val("interfaceLanguage")) location.reload();
+  else library();
 }
 let historyData;
 async function historyList() {
@@ -1364,9 +1593,9 @@ async function historyList() {
   el("history").innerHTML =
     historyData
       .map((x, i) =>
-        btn("Edit earlier version " + (i + 1), "restore(" + i + ")"),
+        btn(translate("Edit earlier version ") + (i + 1), "restore(" + i + ")"),
       )
-      .join("") || "No earlier revisions";
+      .join("") || translate("No earlier revisions");
 }
 function restore(i) {
   edit(current.id);
@@ -1375,4 +1604,4 @@ function restore(i) {
   drawSections(historyData[i]);
   el("title").dispatchEvent(new Event("input", { bubbles: true }));
 }
-library();
+landing();
