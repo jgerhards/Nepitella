@@ -231,9 +231,9 @@ def api(r):
             if account == user:
                 raise PermissionDenied
         else:
-            if len(r.POST["password"]) < 14 or not r.POST["username"].strip():
+            if not r.POST.get("password", "").strip() or not r.POST["username"].strip():
                 return HttpResponse(
-                    "Use a name and at least 14 password characters", status=400
+                    "Enter a username and a temporary password.", status=400
                 )
             if User.objects.filter(username=r.POST["username"]).exists():
                 return HttpResponse("Name taken", status=409)
@@ -275,7 +275,7 @@ def api(r):
                     isinstance(f, dict)
                     and isinstance(f.get("name"), str)
                     and f["name"].strip()
-                    and f.get("type") in ("text", "list", "bullets")
+                    and f.get("type") in ("text", "list", "bullets", "images")
                     and isinstance(f.get("description"), str)
                     for f in fields
                 )

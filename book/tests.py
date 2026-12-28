@@ -79,7 +79,10 @@ class AccessTests(TestCase):
         session["verified"] = True
         session.save()
         fields = json.dumps(
-            [{"name": "Method", "type": "list", "description": "Steps"}]
+            [
+                {"name": "Method", "type": "list", "description": "Steps"},
+                {"name": "Photo", "type": "images", "description": ""},
+            ]
         )
         first = self.api("format", name="Baking", fields=fields).json()["id"]
         second = self.api("format", id=first, name="Baking", fields=fields).json()["id"]
@@ -99,3 +102,24 @@ class AccessTests(TestCase):
         self.assertEqual(self.client.get(path, secure=True).status_code, 403)
         Recipe.objects.filter(pk=row["id"]).update(data={"comments": doc["editorial"]})
         self.assertEqual(self.client.get(path, secure=True).status_code, 200)
+
+    def test_temporary_password(self):
+        from .models import Preferences
+
+        self.client.force_login(self.author)
+        Preferences.objects.create(user=self.author, secret="enrolled", manager=True)
+        session = self.client.session
+        session["verified"] = True
+        session.save()
+        values = {
+            "username": "guest",
+            "active": "yes",
+            "role": "visitor",
+            "manager": "no",
+            "review": "no",
+        }
+        self.assertEqual(self.api("account", password="", **values).status_code, 400)
+        self.assertEqual(
+            self.api("account", password="short", **values).status_code, 200
+        )
+        self.assertTrue(User.objects.get(username="guest").check_password("short"))

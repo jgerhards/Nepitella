@@ -3,8 +3,10 @@ const lines = (text) => (text || "").split("\n").filter((x) => x.trim()),
   esc = String;
 const src = require("node:fs").readFileSync("client.js", "utf8");
 require("node:vm").runInNewContext(
-  src.slice(src.indexOf("function calculate"), src.indexOf("function read(")) +
-    "; expose(calculate)",
+  src.slice(
+    src.indexOf("function parseIngredients"),
+    src.indexOf("function read("),
+  ) + "; expose(calculate)",
   { lines, esc, expose: (fn) => (global.calculate = fn) },
 );
 assert.match(
@@ -30,3 +32,15 @@ assert.equal(
   2,
 );
 console.log("Scaling passed");
+
+assert.match(
+  calculate(
+    { ingredients: JSON.stringify([{ name: "Lemon", n: "1", policy: "up" }]) },
+    1.5,
+  ).list,
+  /2/,
+);
+assert.match(
+  calculate({ ingredients: "Rice | 20 | g | exact | Base" }, 2).list,
+  /40 g/,
+);

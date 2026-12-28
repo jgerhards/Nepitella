@@ -4,9 +4,9 @@
 Open the configured HTTPS address over the existing VPN. For initial administrator setup run bash connect.sh over SSH. Verify the self-signed certificate fingerprint before entering credentials.
 
 ## Writing
-Use one ingredient per line with pipe-separated name, amount, unit, policy (exact, whole, up, fixed), group and alias. Omit an amount to use step totals. One step per line. Type flour (250 g) or flour **(250 g)**. Use the same unit throughout. Unqualified mentions add nothing. The current parser recognizes the word before a decimal amount. Check multiword names manually and give them a unique one-word alias. Enter variation names on separate lines. Prefix a step with [Name] for that variation or [multiple] to show it only for split batches. Quantities are based on the default portion count. Check totals before cooking.
+Use the ingredient rows to enter names, quantities, units, optional aliases and rounding. Omit an amount to use step totals. One step per line. Type flour (250 g) or flour **(250 g)**. Use the same unit throughout. Unqualified mentions add nothing. The current parser recognizes the word before a decimal amount. Check multiword names manually and give them a unique one-word alias. Press Enter to add a bullet or numbered step. Use an Images field to paste or select photos. Quantities are based on the default portion count. Check totals before cooking.
 
-Ctrl+S saves a draft. Publish updates the shared version. Open Management to create accounts or copy a template prompt. Export results downloads JSON for the current search. This omits photo bytes, revisions and accounts.
+Ctrl+S saves a draft. Publish updates the shared version. Open Accounts to create users or Templates to copy a template prompt. Export results downloads JSON for the current search. This omits photo bytes, revisions and accounts.
 
 ## Operations
 Run commands in the Nepitella checkout. Use docker compose ps, docker compose logs --tail 50 web and docker compose up -d --build web. The certificate expires after one year. Replace cert/server.crt and cert/server.key, copy the key into the media volume at /data/server.key owned by UID 10001 with mode 600, and restart web.
