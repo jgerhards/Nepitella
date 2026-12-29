@@ -147,7 +147,15 @@ Use Management → Languages to register recipe languages by name and two-letter
 
 Create a template under Templates before writing a new recipe. Deleting a template retires it for new recipes and preserves existing versions. Delete a draft from its card in Drafts after confirming the title. Published recipes stay available.
 
-## Ingredient dictionary
+## Dictionaries
+
+Sort Ingredients and Amounts independently by name in either direction or by newest or oldest addition. Each browser remembers the choices. Editing a term keeps its position in creation order.
+
+For an amount such as **cup**, enter **cups** in the optional plural field. Leave it empty for **g**. Both forms match when pasting or writing recipes. Scaling uses the rounded quantity for each step and the combined quantity for the ingredient list. Two steps with 1 cup each give 2 cups in total. Fractions up to 1 use the singular. Regex entries only recognize text.
+
+The translation checkbox marks terms for a future service. It has no effect on the displayed language yet.
+
+### Ingredient dictionary
 Managers can use Management → Dictionaries → Ingredients or Amounts. Enter a literal ingredient name, up to 20 comma-separated aliases, a default unit and rounding behavior. Names and aliases must be unique regardless of case. Type into an ingredient row for suggestions, or type two letters in Instructions and click a suggestion or press Tab. Manual units and rounding take priority. Use the browser Back and Forward controls to navigate.
 
 ## Resources and language

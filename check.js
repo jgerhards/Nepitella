@@ -22,6 +22,9 @@ const {
     state: {
       terms: [
         { term: "g" },
+        { term: "cup", plural: "cups" },
+        { term: "Prise", plural: "Prisen" },
+        { term: "small box", plural: "small boxes" },
         { term: "stück" },
         { term: "scoops?|spoons?", pattern: true },
       ],
@@ -117,3 +120,33 @@ assert.deepEqual(
   ["Chop. Mix.", "Mix. Bake.", "Bake. Serve.", "[timer:10 min]"],
 );
 assert.equal(frames[3].index, 2);
+
+const portionsTest = {
+  base: 2,
+  ingredients: "Flour | 2 | cups",
+  steps: "Add Flour (1 cup)\nMix Flour (1 cups)",
+};
+const two = calculate(portionsTest);
+assert.equal(two.issues.length, 0);
+assert.match(two.list, /2 cups/);
+assert.ok(two.steps.every((s) => s.text.includes("**(1 cup)**")));
+const four = calculate(portionsTest, 4);
+assert.match(four.list, /4 cups/);
+assert.ok(four.steps.every((s) => s.text.includes("**(2 cups)**")));
+assert.match(calculate(portionsTest, 1).list, /1 cup</);
+assert.match(calculate(portionsTest, 1).steps[0].text, /0.5 cup\)/);
+assert.match(calculate({ ingredients: "Milk | 1 | cup" }, 2).list, /2 cups/);
+assert.match(
+  calculate({ steps: "Salz (1 Prise)" }, 2).steps[0].text,
+  /2 Prisen/,
+);
+assert.match(calculate({ steps: "Salz (2 g)" }, 2).steps[0].text, /4 g\)/);
+assert.equal(parseIngredientLine("2 small boxes pasta").name, "pasta");
+assert.match(
+  calculate({ ingredients: "Rice | 1 | cup | up" }, 1.4).list,
+  /2 cups/,
+);
+assert.ok(
+  calculate({ ingredients: "Rice | 1 | cup", steps: "Rice (1 g)" }).issues
+    .length,
+);

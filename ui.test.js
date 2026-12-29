@@ -72,7 +72,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={management,preferences,edit,library,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -468,4 +468,83 @@ test("Stored appearance loads before navigation and follows browser changes", (t
   w.system.matches = true;
   w.system.dispatchEvent(new w.Event("change"));
   assert.ok(w.document.body.matches(".dark"));
+});
+
+test("Both dictionaries sort independently without discarding input", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  const rows = [
+    { id: 2, term: "Zed" },
+    { id: 3, term: "Alpha" },
+    { id: 1, term: "milk" },
+  ];
+  w.fixture.terms = rows;
+  w.fixture.ingredients = rows.map(({ id, term }) => ({
+    id,
+    name: term,
+    aliases: [],
+  }));
+  for (const [view, input] of [
+    ["dictionary", "term"],
+    ["ingredientDictionary", "entryName"],
+  ]) {
+    await w.api[view]();
+    const order = d.querySelector("#dictionarySort");
+    assert.equal(order.value, "az");
+    d.getElementById(input).value = "unsaved";
+    for (const [mode, expected] of [
+      ["az", "Alpha milk Zed"],
+      ["za", "Zed milk Alpha"],
+      ["new", "Alpha Zed milk"],
+      ["old", "milk Zed Alpha"],
+    ]) {
+      order.value = mode;
+      order.onchange();
+      assert.equal(
+        Array.from(
+          d.querySelectorAll("#dictionaryRows strong"),
+          (x) => x.textContent,
+        ).join(" "),
+        expected,
+      );
+      assert.equal(d.getElementById(input).value, "unsaved");
+    }
+  }
+  await w.api.dictionary();
+  assert.equal(d.querySelector("#dictionarySort").value, "old");
+});
+test("Edit a unit pair and exclude optional fields for patterns", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.terms = [
+    { id: 4, term: "cup", plural: "cups", translatable: true },
+  ];
+  await w.api.dictionary(4);
+  assert.equal(d.querySelector("#plural").value, "cups");
+  assert.ok(d.querySelector("#translatable").checked);
+  d.querySelector("#pattern").click();
+  assert.ok(d.querySelector("#plural").disabled);
+  assert.ok(d.querySelector("#translatable").disabled);
+  d.querySelector("#pattern").click();
+  let args;
+  w.request = async (action, fields) => {
+    args = [action, fields.id, fields.term, fields.plural, fields.translatable];
+    return w.fixture;
+  };
+  await w.api.changeTerm(4);
+  assert.deepEqual(args, ["amount_term", 4, "cup", "cups", "yes"]);
+});
+
+test("Ingredient rows use the quantity for pasted and edited units", (t) => {
+  const w = editor(t);
+  w.fixture.terms = [{ term: "cup", plural: "cups" }];
+  const row = w.api.ingredientItem({ name: "Milk", n: "2", unit: "cup" });
+  const [, quantity, unit] = row.querySelectorAll("input");
+  assert.equal(unit.value, "cups");
+  quantity.value = "1";
+  quantity.oninput();
+  assert.equal(unit.value, "cup");
+  unit.value = "cups";
+  unit.onchange();
+  assert.equal(unit.value, "cup");
 });

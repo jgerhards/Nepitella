@@ -46,6 +46,8 @@ class Language(models.Model):
 
 
 class AmountTerm(models.Model):
+    plural = models.CharField(max_length=60, blank=True)
+    translatable = models.BooleanField(default=False)
     term = models.CharField(max_length=60, unique=True)
     pattern = models.BooleanField(default=False)
 

@@ -44,6 +44,19 @@ const translations = {
   Back: "Zurück",
   Forward: "Vorwärts",
   "Amount dictionary": "Mengenwörterbuch",
+  "Sort by": "Sortieren nach",
+  "Alphabetical (A–Z)": "Alphabetisch (A–Z)",
+  "Alphabetical (Z–A)": "Alphabetisch (Z–A)",
+  "Newest first": "Neueste zuerst",
+  "Oldest first": "Älteste zuerst",
+  "Plural (optional)": "Mehrzahl (optional)",
+  "Translate this term in future": "Diese Einheit künftig übersetzen",
+  "Leave the plural blank for units like g. Translation is planned.":
+    "Bei Einheiten wie g die Mehrzahl leer lassen. Übersetzung ist geplant.",
+  "Enter a distinct plural or leave it blank.":
+    "Eine abweichende Mehrzahl eingeben oder das Feld leer lassen.",
+  "Patterns cannot have plurals or translations.":
+    "Reguläre Ausdrücke unterstützen keine Mehrzahl oder Übersetzung.",
   "Amount term": "Mengeneinheit",
   "Regular expression": "Regulärer Ausdruck",
   "Remove this term?": "Eintrag entfernen?",

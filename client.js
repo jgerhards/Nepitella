@@ -1046,6 +1046,51 @@ async function resetDemo() {
     },
   );
 }
+function dictionaryList(entries, key, label, render) {
+  const host = el("dictionaryRows"),
+    select = el("dictionarySort");
+  const collator = new Intl.Collator(state.language || "en", {
+    sensitivity: "base",
+    numeric: true,
+  });
+  const order = localStorage[key];
+  if (["az", "za", "new", "old"].includes(order)) select.value = order;
+  function draw() {
+    const sorted = [...entries].sort((a, b) => {
+      if (select.value === "new") return b.id - a.id;
+      if (select.value === "old") return a.id - b.id;
+      return (
+        collator.compare(a[label], b[label]) *
+          (select.value === "za" ? -1 : 1) || a.id - b.id
+      );
+    });
+    host.innerHTML = sorted.map(render).join("");
+  }
+  select.onchange = () => {
+    localStorage[key] = select.value;
+    draw();
+  };
+  draw();
+}
+function dictionaryControls() {
+  return (
+    "<section><label class=prefRow>" +
+    translate("Sort by") +
+    "<select id=dictionarySort>" +
+    [
+      ["az", "Alphabetical (A–Z)"],
+      ["za", "Alphabetical (Z–A)"],
+      ["new", "Newest first"],
+      ["old", "Oldest first"],
+    ]
+      .map(
+        ([value, label]) =>
+          '<option value="' + value + '">' + translate(label) + "</option>",
+      )
+      .join("") +
+    "</select></label><div id=dictionaryRows></div></section>"
+  );
+}
 async function ingredientDictionary(id) {
   if (!state.manager || !(await navigate("ingredientDictionary"))) return;
   const row = state.ingredients.find((x) => x.id === id) || {};
@@ -1089,23 +1134,24 @@ async function ingredientDictionary(id) {
       true,
     ) +
     (row.id ? btn(translate("Cancel"), "ingredientDictionary()") : "") +
-    "</section><section>" +
-    state.ingredients
-      .map(
-        (entry) =>
-          "<div class=row><strong>" +
-          esc(entry.name) +
-          "</strong> " +
-          esc(entry.aliases.join(", ")) +
-          " · " +
-          esc(entry.unit) +
-          " " +
-          btn(translate("Edit"), "ingredientDictionary(" + entry.id + ")") +
-          btn(translate("Remove"), "saveIngredient(" + entry.id + ",true)") +
-          "</div>",
-      )
-      .join("") +
-    "</section>";
+    "</section>" +
+    dictionaryControls();
+  dictionaryList(
+    state.ingredients,
+    "ingredientOrder",
+    "name",
+    (entry) =>
+      "<div class=row><strong>" +
+      esc(entry.name) +
+      "</strong> " +
+      esc(entry.aliases.join(", ")) +
+      " · " +
+      esc(entry.unit) +
+      " " +
+      btn(translate("Edit"), "ingredientDictionary(" + entry.id + ")") +
+      btn(translate("Remove"), "saveIngredient(" + entry.id + ",true)") +
+      "</div>",
+  );
 }
 async function saveIngredient(id, remove = false) {
   if (remove && !(await ask(translate("Remove this term?")))) return;
@@ -1121,43 +1167,74 @@ async function saveIngredient(id, remove = false) {
   if (page.name === "ingredientDictionary") await ingredientDictionary();
   feedback("Changes saved");
 }
-async function dictionary() {
-  if (!state.manager || !(await navigate("dictionary"))) return;
+async function dictionary(id) {
+  if (!state.manager || !(await navigate("dictionary", id))) return;
+  const row = state.terms.find((t) => t.id === id) || {};
   app.innerHTML =
     btn(translate("Management"), "management()") +
     "<h1>" +
     translate("Amount dictionary") +
-    "</h1><section>" +
-    input("term", translate("Amount term")) +
-    check("pattern", translate("Regular expression"), false) +
-    "<p>" +
-    translate(
-      "Match whole units, ignoring case. Use | for alternatives and ? for optional letters, e.g. Stück|Stk or cups?.",
+    "</h1><section class=termEditor><div class=grid>" +
+    input("term", translate("Amount term"), row.term) +
+    input("plural", translate("Plural (optional)"), row.plural) +
+    "</div><div class=row>" +
+    check("pattern", translate("Regular expression"), row.pattern) +
+    check(
+      "translatable",
+      translate("Translate this term in future"),
+      row.translatable,
     ) +
-    "</p>" +
-    btn(translate("Add"), "changeTerm()", true) +
-    "<ul>" +
-    state.terms
-      .map(
-        (t) =>
-          "<li>" +
-          esc(t.term) +
-          (t.pattern ? " (Regex)" : "") +
-          " " +
-          btn(translate("Remove"), "changeTerm(" + t.id + ")") +
-          "</li>",
-      )
-      .join("") +
-    "</ul></section>";
+    "</div><small id=termHint></small><div class=row>" +
+    btn(
+      translate(row.id ? "Save" : "Add"),
+      "changeTerm(" + (row.id || 0) + ")",
+      true,
+    ) +
+    (row.id ? btn(translate("Cancel"), "dictionary()") : "") +
+    "</div></section>" +
+    dictionaryControls();
+  el("pattern").onchange = () => {
+    const pattern = el("pattern").checked;
+    el("plural").disabled = el("translatable").disabled = pattern;
+    el("termHint").textContent = translate(
+      pattern
+        ? "Match whole units, ignoring case. Use | for alternatives and ? for optional letters, e.g. Stück|Stk or cups?."
+        : "Leave the plural blank for units like g. Translation is planned.",
+    );
+  };
+  el("pattern").onchange();
+  dictionaryList(
+    state.terms,
+    "amountOrder",
+    "term",
+    (t) =>
+      "<div class=row><strong>" +
+      esc(t.term) +
+      (t.plural ? " → " + esc(t.plural) : "") +
+      "</strong>" +
+      (t.pattern ? " (Regex)" : "") +
+      btn(translate("Edit"), "dictionary(" + t.id + ")") +
+      btn(translate("Remove"), "changeTerm(" + t.id + ",true)") +
+      "</div>",
+  );
 }
-async function changeTerm(id) {
-  if (id && !(await ask(translate("Remove this term?")))) return;
+async function changeTerm(id, remove = false) {
+  if (remove && !(await ask(translate("Remove this term?")))) return;
+  const pattern = el("pattern").checked;
   const data = await post(
     "amount_term",
-    id ? { id } : { term: val("term"), pattern: yes("pattern") },
+    remove
+      ? { id }
+      : {
+          id: id || "",
+          term: val("term"),
+          plural: pattern ? "" : val("plural"),
+          pattern: yes("pattern"),
+          translatable: pattern ? "no" : yes("translatable"),
+        },
   );
   state.terms = data.terms;
-  if (page.name === "dictionary") dictionary();
+  if (page.name === "dictionary") await dictionary();
   feedback("Changes saved");
 }
 async function languages() {
@@ -1657,12 +1734,19 @@ function ingredientItem(item = {}) {
   const [name, quantity, unit, alias] = row.querySelectorAll("input");
   name.setAttribute("list", "ingredientNames");
   if (!unit.value && entry) unit.value = entry.unit;
+  function refreshUnit() {
+    const n = Number(quantity.value.replace(",", "."));
+    if (n > 0) unit.value = unitForm(unit.value.trim(), n);
+  }
+  refreshUnit();
+  unit.onchange = refreshUnit;
   let defaultUnit = !item.unit,
     defaultPolicy = !item.policy;
   rounding.onchange = () => {
     defaultPolicy = false;
   };
   quantity.oninput = () => {
+    refreshUnit();
     if (row.dataset.inferred) row.dataset.inferred = "";
   };
   unit.oninput = () => {
@@ -1695,7 +1779,10 @@ function ingredientItem(item = {}) {
   name.oninput = () => {
     const match = lookupIngredient(name.value);
     row.labels = ingredientLabels(match);
-    if (defaultUnit) unit.value = match?.unit || "";
+    if (defaultUnit) {
+      unit.value = match?.unit || "";
+      refreshUnit();
+    }
     if (defaultPolicy) rounding.value = match?.policy || "";
     if (row.dataset.inferred && !alias.value)
       alias.value = row.dataset.inferred;
@@ -1777,7 +1864,7 @@ function syncIngredients() {
     if (item.rowIndex === undefined) {
       const row = ingredientItem({
         name: item.name,
-        unit: item.unit,
+        unit: unitForm(item.unit, +item.used.toFixed(5)),
         n: String(+item.used.toFixed(5)),
         inferred: item.name,
         autoUnit: true,
@@ -1813,7 +1900,7 @@ function syncIngredients() {
       continue;
     }
     quantity.value = String(+item.used.toFixed(5));
-    if (row.dataset.autoUnit) unit.value = item.unit;
+    if (row.dataset.autoUnit) unit.value = unitForm(item.unit, +quantity.value);
   }
   if (!list.children.length) list.append(ingredientItem());
 }
@@ -2958,21 +3045,33 @@ function literal(text) {
   return text.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 }
 
+const unitForms = new Map();
 function unitSource() {
   const terms = state?.terms;
   if (terms !== cachedTerms || !unitPattern) {
     cachedTerms = terms;
-    unitPattern = terms?.length
-      ? "(?:" +
-        terms
-          .map((t) =>
-            t.pattern ? "(?:" + t.term + ")" : t.term.replaceAll(".", "\\."),
-          )
-          .join("|") +
-        ")"
-      : "(?!)";
+    unitForms.clear();
+    const patterns = [];
+    for (const entry of terms || []) {
+      if (entry.pattern) {
+        patterns.push("(?:" + entry.term + ")");
+        continue;
+      }
+      for (const form of [entry.term, entry.plural].filter(Boolean)) {
+        patterns.push(literal(form));
+        if (entry.plural) unitForms.set(form.toLowerCase(), entry);
+      }
+    }
+    unitPattern = patterns.length ? "(?:" + patterns.join("|") + ")" : "(?!)";
   }
   return unitPattern;
+}
+function unitForm(unit, n = 1) {
+  if (!unit) return "";
+  unitSource();
+  const entry = unitForms.get(unit.toLowerCase());
+  if (!entry) return unit;
+  return n > 1 ? entry.plural : entry.term;
 }
 function allocationPattern(extra = []) {
   const names = [
@@ -3140,7 +3239,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     labels,
   ) {
     const entry = lookupIngredient(name);
-    unit = unit || entry?.unit || "";
+    unit = unitForm(unit || entry?.unit || "");
     policy = policy || entry?.policy || "";
     if (!n && entry && !labels) name = entry.name;
     const variants = Array.isArray(labels)
@@ -3196,8 +3295,8 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
         const item = aliases.get(word.toLowerCase()) || add(word, "", unit);
         item.allocated = true;
         if (!amount) return "";
-        if (!item.unit) item.unit = unit;
-        if (unit && item.unit.toLowerCase() !== unit.toLowerCase())
+        if (!item.unit) item.unit = unitForm(unit);
+        if (unit && item.unit.toLowerCase() !== unitForm(unit).toLowerCase())
           issues.push(translate("Units for ") + word);
         const scaled = rounded(
           item,
@@ -3205,7 +3304,11 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
         );
         item.used += scaled;
         return (
-          word + " **(" + scaled + (item.unit ? " " + item.unit : "") + ")**"
+          word +
+          " **(" +
+          scaled +
+          (item.unit ? " " + unitForm(item.unit, scaled) : "") +
+          ")**"
         );
       });
     if (amount)
@@ -3251,7 +3354,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
           " <b>" +
           esc(x.n ? +x.n.toFixed(4) : "") +
           " " +
-          esc(x.unit) +
+          esc(unitForm(x.unit, +x.n.toFixed(4))) +
           "</b></li>",
       )
       .join("") +
