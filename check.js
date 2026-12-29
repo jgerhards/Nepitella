@@ -2,16 +2,23 @@ const assert = require("node:assert/strict");
 const lines = (text) => (text || "").split("\n").filter((x) => x.trim()),
   esc = String;
 const src = require("node:fs").readFileSync("client.js", "utf8");
-require("node:vm").runInNewContext(
+const {
+  calculate,
+  parseIngredientLine,
+  highlightAllocations,
+  duration,
+  ordered,
+  cookingRows,
+} = require("node:vm").runInNewContext(
   src.slice(
-    src.indexOf("function parseIngredients"),
+    src.indexOf("function parseIngredientLine"),
     src.indexOf("function read("),
-  ) + "; expose(calculate)",
+  ) +
+    "; ({calculate,parseIngredientLine,highlightAllocations,duration,ordered,cookingRows})",
   {
     lines,
     esc,
     translate: (value) => value,
-    expose: (fn) => (global.calculate = fn),
   },
 );
 assert.match(
@@ -53,4 +60,28 @@ assert.match(
   /40 g/,
   "Doubling a legacy ingredient row must scale 20 g of rice to 40 g",
 );
-console.log("All ingredient scaling checks passed.");
+assert.equal(parseIngredientLine("• 200 g flour").name, "flour");
+assert.equal(parseIngredientLine("2 eggs").n, "2");
+assert.equal(parseIngredientLine("Milk (1,5 l)").n, "1.5");
+assert.equal(
+  highlightAllocations("Mix flour (20 g) and eggs **(2)**"),
+  "Mix flour **(20 g)** and eggs **(2)**",
+);
+assert.equal(duration("10 min"), 600);
+assert.equal(duration("10 Minuten"), 600);
+assert.equal(duration("1 h"), 3600);
+assert.equal(duration("5 kg"), 0);
+const rows = [
+  { type: "instructions", order: 2 },
+  { type: "list" },
+  { type: "instructions", order: 1 },
+];
+assert.equal(ordered(cookingRows(rows)).length, 2);
+assert.equal(ordered(rows)[0].order, 1);
+assert.equal(ordered(cookingRows([{ type: "list" }])).length, 1);
+assert.equal(
+  calculate({ steps: "[timer:10 min] Rest" }).steps[0].text,
+  "[timer:10 min] Rest",
+  "Leading timers must survive variation parsing",
+);
+console.log("Recipe authoring and scaling checks passed.");

@@ -322,14 +322,35 @@ def api(r):
                     and isinstance(f.get("name"), str)
                     and f["name"].strip()
                     and f.get("type")
-                    in ("text", "list", "bullets", "images", "ingredients")
+                    in (
+                        "text",
+                        "list",
+                        "instructions",
+                        "bullets",
+                        "images",
+                        "ingredients",
+                    )
                     and isinstance(f.get("description"), str)
+                    and isinstance(f.get("prompt", ""), str)
                     for f in fields
                 )
             ):
                 raise ValueError
             if sum(f["type"] == "ingredients" for f in fields) != 1:
                 return HttpResponse("Add exactly one ingredients field.", status=400)
+            ranks = [f.get("order") for f in fields if f["type"] == "instructions"]
+            if (
+                not ranks
+                or any(
+                    type(rank) is not int or not 1 <= rank <= 9007199254740991
+                    for rank in ranks
+                )
+                or len(set(ranks)) != len(ranks)
+            ):
+                return HttpResponse(
+                    "Add instructions with unique positive cooking order numbers.",
+                    status=400,
+                )
         except (ValueError, KeyError):
             return HttpResponse(
                 "Enter a template name and at least one named field.", status=400

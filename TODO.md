@@ -9,3 +9,23 @@
 - [ ] Bring back ingredient groups with heading-like syntax and combined totals.
 - [ ] Unload the translation model after an idle period to release RAM and GPU memory. Keep it loaded while any translation job is active and reload it on demand.
 - [ ] Localize template names, section names and descriptions independently of recipe text. Fall back to the original wording for missing translations.
+
+## Authoring and operations backlog
+- [ ] Recognize multiword ingredients, aliases and fractions reliably, support stable allocation IDs, rational scaling, compatible unit conversion and server-side checks. Review ambiguous mentions instead of inferring ingredients from ordinary prose.
+- [ ] Suggest reusable ingredient notes and separate emphasis suggestions for temperatures. Add ingredient name completion across recipes.
+- [ ] Offer scaled recipe alternatives when whole ingredients prevent scaling.
+- [ ] Support simultaneous variations, optional shared steps and splitting dough in guided mode.
+- [ ] Add shopping lists and print layouts.
+- [ ] Add local recipe translation with review and per-language content. Keep transcription manual via prompts for now.
+- [ ] Add portable import/export including images, and configurable scheduled/change-triggered backups, retention, off-host copies and tested restores.
+- [ ] Add browser regression coverage for clipboard, undo, timers, touch cooking and saving preferences. Test keyboard and screen-reader access.
+- [ ] Support compound timer durations and migrate legacy plain-text timers with user review.
+- [ ] Review storage for unused pasted photos and history retention.
+
+## Delivered
+- [x] Run lint, formatting and isolated PostgreSQL and JavaScript tests on pull requests.
+- [x] Paste multiline ingredient rows and highlight recognized allocations in pasted instructions.
+- [x] Separate ordered Instructions from ordinary lists and restrict automatic totals to instructions.
+- [x] Edit transcription prompts per template version and copy from the recipe editor.
+- [x] Insert explicit timers or accept a duration suggestion while typing.
+- [x] Show save and error feedback at the bottom of the screen and indicate busy actions.

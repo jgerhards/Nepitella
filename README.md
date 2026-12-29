@@ -33,4 +33,13 @@ When a parenthesized amount is complete, press Enter to apply bold formatting. P
 
 Use the compact toolbar or Ctrl+B, Ctrl+I, Ctrl+U and Ctrl+Shift+X for bold, italic, underline and strikethrough. The editor stores these as **bold**, __italic__, ++underline++ and ~~strikethrough~~. Single asterisks stay literal. Hover over the small i beside a section heading or focus it with the keyboard to read its type and description.
 
-Amounts recognized in numbered steps create ingredient rows automatically. They follow the sum of step allocations until the quantity is edited manually.
+Amounts recognized in Instructions fields create ingredient rows automatically. They follow the sum of step allocations until the quantity is edited manually.
+
+## Recipe authoring
+Use exactly one Ingredients field and at least one Instructions field per template. Give each Instructions section a unique positive cooking order. Guided cooking follows that order. Ordinary numbered lists stay in the document and do not affect quantities. Older numbered sections are interpreted as instructions when no explicit Instructions fields exist.
+
+Paste multiple lines into an ingredient name box, for example “250 g flour”, “2 eggs” or “Milk (100 ml)”. Check unusual units and fractions manually. Paste preparation steps into Instructions to highlight allocations like flour (250 g).
+
+Use Insert timer or type 10 min and accept with Enter. Escape or further typing leaves plain text. Only explicit markers like [timer:10 min] create timer buttons, so edit old plain-text durations to enable them.
+
+In Templates, Generate from fields fills the prompt box for review. Edit and save a version to override that template's prompt. Clear the box to use automatic generation. Copy transcription prompt in the recipe editor uses the selected template.
