@@ -52,6 +52,7 @@ services:
       HSTS_INCLUDE_SUBDOMAINS: "${HSTS_INCLUDE_SUBDOMAINS:-0}"
       HSTS_PRELOAD: "${HSTS_PRELOAD:-0}"
       COOKBOOK_HOST: "${COOKBOOK_HOST:-127.0.0.1}"
+      COOKBOOK_CIDR: "${COOKBOOK_CIDR:-}"
       APP_PASSWORD: ${APP_PASSWORD}
       SECRET_KEY: ${SECRET_KEY}
     healthcheck:
@@ -64,7 +65,7 @@ services:
         condition: service_healthy
     ports: ["${COOKBOOK_HOST:-127.0.0.1}:443:8000"]
     volumes: [media:/data, ./cert:/cert:ro, reset-ipc:/run/nepitella-reset:ro]
-    command: ["gunicorn","--bind=0.0.0.0:8000","--timeout=30","--workers=2","--certfile=/cert/server.crt","--keyfile=/data/server.key","wsgi:application"]
+    command: ["gunicorn","--worker-class=book.private_worker.PrivateWorker","--bind=0.0.0.0:8000","--timeout=30","--workers=2","--certfile=/cert/server.crt","--keyfile=/data/server.key","wsgi:application"]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true

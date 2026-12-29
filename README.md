@@ -180,3 +180,9 @@ For the demo, configure COMPOSE_PROFILES=demo together with NEPITELLA_DEMO_RESET
 
 ## Checks
 See [AGENTS.md](AGENTS.md) for required tests and the issue workflow. [TODO.md](TODO.md) lists outstanding work. GitHub Actions runs on PRs, weekly and on demand. The workflow checks corresponding test-file changes, lints, dependency advisories, deployment settings, database migrations, Django tests, calculations and DOM interactions. Review test quality in each PR. Configure repository rules on main to require all three jobs if server-side merge enforcement is desired.
+
+### Private network access
+
+The fresh install above binds to loopback only. Before upgrading a host configured for LAN access, set COOKBOOK_HOST to the machine’s private IPv4 address and COOKBOOK_CIDR to its exact local subnet in the untracked .env. Issue a certificate covering that address and localhost. A LAN configuration without a matching private subnet will fail to start. Never publish real network details in GitHub.
+
+Keep port forwarding, public tunnels and reverse proxies off. The server checks the direct peer before HTTPS. A relay on the allowed network can hide the original source. Maintain separate network firewall rules and use only trusted devices.
