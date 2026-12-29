@@ -308,6 +308,7 @@ async function navigate(name, ...args) {
     history[index ? "pushState" : "replaceState"](page, "");
   }
 
+  markNavigation();
   return true;
 }
 window.addEventListener("popstate", async (e) => {
@@ -341,6 +342,7 @@ window.addEventListener("popstate", async (e) => {
     return;
   }
   page = next;
+  markNavigation();
   replaying = true;
   try {
     routes[next.name](...next.args);
@@ -434,6 +436,34 @@ function managementLinks(dropdown = false) {
     (state.manageLanguages ? btn(translate("Languages"), "languages()") : "")
   );
 }
+function markNavigation() {
+  if (!page) return;
+  const { name, args } = page;
+  let section = "manage";
+  if (name === "library") {
+    const [drafts, start, mode] = args;
+    section =
+      start || mode === "all"
+        ? null
+        : drafts
+          ? "drafts"
+          : ["templates", "templateSearch"].includes(mode)
+            ? "templates"
+            : "recipes";
+  } else if (name === "preferences" || name === "templates") section = name;
+  else if (name === "edit" || name === "read")
+    section = args[0] && find(args[0])?.draft ? "drafts" : "recipes";
+  const nav = el("nav");
+  nav.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  if (section)
+    nav
+      .querySelector(
+        section === "preferences"
+          ? ":scope > button"
+          : '[aria-controls="' + section + 'Choices"]',
+      )
+      ?.setAttribute("aria-current", "page");
+}
 function renderNavigation() {
   const nav = el("nav");
   nav.replaceChildren();
@@ -508,6 +538,7 @@ function renderNavigation() {
     "beforeend",
     btn(translate("Preferences"), "preferences()"),
   );
+  markNavigation();
   const field = el("headerQuery");
   field.placeholder = translate(
     state.staff ? "Search recipes, drafts and templates" : "Search recipes",
@@ -697,7 +728,7 @@ async function library(
       translate("My cookbook") +
       "</h1><div class=row>" +
       btn(translate("Browse recipes"), "library()", true) +
-      '</div></div><img src="/flower.png" alt=""></section><h2>' +
+      '</div></div><img src="/logo.svg" alt=""></section><h2>' +
       translate(
         recent.length
           ? translate("Recently added")
@@ -3526,10 +3557,18 @@ function renderPreferences(
     translate("Interface language") +
     ' <select id="interfaceLanguage">' +
     languageOptions(state.language, true) +
-    "</select></label><p></p>" +
+    "</select></label>" +
     "<label class=prefRow>" +
-    translate("Theme") +
-    '<select id="themeChoice"><option value="light">' +
+    translate("Color scheme") +
+    '<select id="schemeChoice"><option value="botanical">' +
+    translate("Botanical") +
+    '</option><option value="alpine">' +
+    translate("Alpine Blue") +
+    "</option></select></label><label class=prefRow>" +
+    translate("Appearance") +
+    '<select id="appearanceChoice"><option value="auto">' +
+    translate("Automatic") +
+    '</option><option value="light">' +
     translate("Light") +
     '</option><option value="dark">' +
     translate("Dark") +
@@ -3560,9 +3599,7 @@ function renderPreferences(
     check("sound", translate("Timer sound"), sound) +
     btn(translate("Save"), "savePrefs()", true) +
     "</section>";
-  el("themeChoice").value = document.body.classList.contains("dark")
-    ? "dark"
-    : "light";
+  window.applyAppearance();
   for (const key of ["showOthers", "hideOwn"]) {
     if (!el(key)) continue;
     el(key).disabled = !!pendingVisibility;
@@ -3570,11 +3607,16 @@ function renderPreferences(
       pendingVisibility = changeVisibility(key);
     };
   }
-  el("themeChoice").onchange = () => {
-    localStorage.theme = val("themeChoice");
-    document.body.classList.toggle("dark", localStorage.theme === "dark");
-    feedback("Changes saved");
-  };
+  for (const [id, key] of [
+    ["schemeChoice", "scheme"],
+    ["appearanceChoice", "theme"],
+  ]) {
+    el(id).onchange = () => {
+      localStorage[key] = val(id);
+      window.applyAppearance();
+      feedback("Changes saved");
+    };
+  }
   el("interfaceLanguage").onchange = (e) => changeLanguage(e.target.value);
 }
 let pendingVisibility;

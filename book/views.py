@@ -586,7 +586,12 @@ def api(r):
     return JsonResponse(serialize(row, user))
 
 
-def logo(request):
+def logo(request, vector=False):
+    if vector:
+        return FileResponse(
+            (Path(__file__).parent.parent / "logo.svg").open("rb"),
+            content_type="image/svg+xml",
+        )
     return FileResponse(
         (Path(__file__).parent.parent / "flower.png").open("rb"),
         content_type="image/png",
@@ -594,6 +599,7 @@ def logo(request):
 
 
 urlpatterns = [
+    path("logo.svg", logo, {"vector": True}),
     path("flower.png", logo),
     path("", home),
     path("login/", signin),

@@ -214,3 +214,11 @@ class ControlTests(TestCase):
         self.assertEqual(
             visible("visibility", setting="hideOwn", enabled="yes"), {shared.pk}
         )
+
+    def test_public_wordmark_asset(self):
+        client = Client()
+        login = client.get("/login/", secure=True)
+        self.assertContains(login, "/logo.svg")
+        response = client.get("/logo.svg", secure=True)
+        self.assertEqual(response["Content-Type"], "image/svg+xml")
+        self.assertIn(b"<svg ", b"".join(response.streaming_content))

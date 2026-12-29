@@ -114,7 +114,10 @@ const translations = {
   "Permanently delete this draft?": "Diesen Entwurf endgültig löschen?",
   "This draft has changed. Reopen Drafts before deleting it.":
     "Der Entwurf hat sich geändert. Öffne die Entwürfe vor dem Löschen erneut.",
-  Theme: "Design",
+  "Color scheme": "Farbschema",
+  Botanical: "Botanisch",
+  "Alpine Blue": "Alpenblau",
+  Appearance: "Erscheinungsbild",
   "Sign out": "Abmelden",
   Recipes: "Rezepte",
   Drafts: "Entwürfe",
