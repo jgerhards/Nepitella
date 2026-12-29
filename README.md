@@ -55,3 +55,5 @@ New timers are saved to your account. Reopen or refresh to see elapsed time, inc
 Use the browser history buttons or header arrows to move between pages. Search filters, portions and the current cooking frame are restored during navigation. Guided cooking shows overlapping pairs of plain sentences. A lone sentence or a step with formatting, a link, a photo or a timer stays on its own.
 
 Hover over Management or focus it with the keyboard for shortcuts. Click it for the full page. Account managers can open Amount dictionary to add or remove units. Common German and English units are prefilled. Literal terms match regardless of case, including Eier ( 3 Stück). Regex entries match whole units and support alternatives and optional letters, for example scoops?|spoons?. Existing free-form short units remain supported.
+
+Preferences accepts Ctrl+S or Cmd+S to save without leaving. When navigating away with unsaved timer changes, choose Save to continue after saving, Leave anyway to discard them, or Cancel to stay. Interface language still saves immediately.
