@@ -45,3 +45,4 @@
 - [x] Use single-button, touch and keyboard accessible section menus. Keep Drafts limited to View all and Search.
 - [x] Move the theme into Preferences and add header search with grouped results and advanced filters.
 - [x] Add menu search fields, creation on recipe and template lists, aligned Preferences selectors and independent session visibility controls.
+- [x] Confirm before revealing hidden recipes and keep white labels on filled green buttons across themes.

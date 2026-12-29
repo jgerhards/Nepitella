@@ -125,6 +125,8 @@ const translations = {
   "Browse recipes": "Rezepte ansehen",
   "Recently added": "Zuletzt hinzugefügt",
   "Interface language": "Sprache der Benutzeroberfläche",
+  "Show hidden recipes of other users? You might spoil a surprise.":
+    "Verborgene Rezepte anderer Benutzer anzeigen? Du könntest eine Überraschung verderben.",
   "Search drafts": "Entwürfe suchen",
   "Show hidden recipes of other users":
     "Verborgene Rezepte anderer Benutzer anzeigen",
