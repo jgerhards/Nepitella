@@ -481,6 +481,10 @@ function renderNavigation() {
       panel.insertAdjacentHTML("beforeend", managementLinks(true));
     bindHeaderMenu(container, view);
   }
+  if (state.staff && (state.manager || state.manageLanguages))
+    menu("manage", "Management", management, [
+      ["Management overview", management],
+    ]);
   const recipes = () => library();
   menu("recipes", "Recipes", recipes, [
     ["View all", recipes],
@@ -499,10 +503,6 @@ function renderNavigation() {
       ["Search", (term) => library(false, false, "templateSearch", term)],
       ["Create", () => templates()],
     ]);
-    if (state.manager || state.manageLanguages)
-      menu("manage", "Management", management, [
-        ["Management overview", management],
-      ]);
   }
   nav.insertAdjacentHTML(
     "beforeend",
