@@ -1,5 +1,18 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Confirm: "Bestätigen",
+  Add: "Hinzufügen",
+  Back: "Zurück",
+  Forward: "Vorwärts",
+  "Amount dictionary": "Mengenwörterbuch",
+  "Amount term": "Mengeneinheit",
+  "Regular expression": "Regulärer Ausdruck",
+  "Remove this term?": "Eintrag entfernen?",
+  "Enter a valid unit or simple pattern.":
+    "Gültige Einheit oder einfaches Muster eingeben.",
+  "This term already exists.": "Dieser Eintrag existiert bereits.",
+  "Match whole units, ignoring case. Use | for alternatives and ? for optional letters, e.g. Stück|Stk or cups?.":
+    "Ganze Einheiten ohne Beachtung der Großschreibung. | für Alternativen und ? für optionale Buchstaben, z. B. Stück|Stk oder cups?.",
   Instructions: "Zubereitungsschritte",
   "Cooking order": "Reihenfolge beim Kochen",
   "Changes saved": "Änderungen gespeichert",

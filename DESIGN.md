@@ -10,3 +10,7 @@ client.js calculates totals in the browser. Run node check.js for allocation exa
 The repository excludes all runtime configuration, keys, uploads and backups. Never commit live data.
 
 Timer writes lock the user's Preferences row. The overrides JSON retains legacy recipe-step offset keys and reserves _timers for expiry preferences, per-slot choices and active runs. The server records start time in Unix milliseconds, adjusted duration and expiry behavior. Loads filter expired remove-at-zero runs, and the next timer write prunes them. No background worker is required. Step and timer positions identify overrides, so reordering can change which override applies.
+
+History entries contain route names, arguments and view options. Keep editable documents and passwords out of history. Confirmations use modal dialogs and respect the current theme. Tab-close warnings remain browser-controlled.
+
+Migration 0004 seeds the shared unit dictionary. Only managers may write entries. The server limits regex syntax to letters, spaces, hyphens, alternatives and up to six optional letters. Never accept arbitrary browser regex from stored form input. Cooking frames retain original step indices for timer settings.

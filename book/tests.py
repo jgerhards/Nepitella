@@ -240,3 +240,26 @@ class AccessTests(TestCase):
         self.assertEqual(
             self.api("start_timer", **dict(args, seconds=0)).status_code, 400
         )
+
+    def test_dictionary(self):
+        from .models import Preferences
+
+        Preferences.objects.create(user=self.author, secret="enrolled", manager=True)
+        self.client.force_login(self.reader)
+        self.assertEqual(self.api("amount_term", term="test").status_code, 403)
+        self.client.force_login(self.author)
+        session = self.client.session
+        session["verified"] = True
+        session.save()
+        for bad in ["(a+)+", "a????????", "a|", "*"]:
+            self.assertEqual(
+                self.api("amount_term", term=bad, pattern="yes").status_code, 400
+            )
+        terms = self.api("amount_term", term="scoops?|spoons?", pattern="yes").json()[
+            "terms"
+        ]
+        self.assertTrue(any(t["term"] == "Stück" for t in terms))
+        key = next(t["id"] for t in terms if t["term"] == "scoops?|spoons?")
+        self.assertFalse(
+            any(t["id"] == key for t in self.api("amount_term", id=key).json()["terms"])
+        )

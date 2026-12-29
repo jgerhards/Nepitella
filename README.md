@@ -50,3 +50,8 @@ In an Instructions step type 8:30min (eight minutes and thirty seconds) or 1:30h
 Click a timer in cooking mode to start it. Preferences sets your default adjustment and expiry behavior. The start dialog remembers separate overrides per timer within each step. Blank adjustment uses your default. Timers continue below zero until stopped unless you choose Remove at zero. Changing preferences affects future starts only.
 
 New timers are saved to your account. Reopen or refresh to see elapsed time, including on another device. A closed tab cannot sound an alarm. Old browser-only timers are not imported.
+
+## Navigation, cooking and amounts
+Use the browser history buttons or header arrows to move between pages. Search filters, portions and the current cooking frame are restored during navigation. Guided cooking shows overlapping pairs of plain sentences. A lone sentence or a step with formatting, a link, a photo or a timer stays on its own.
+
+Hover over Management or focus it with the keyboard for shortcuts. Click it for the full page. Account managers can open Amount dictionary to add or remove units. Common German and English units are prefilled. Literal terms match regardless of case, including Eier ( 3 Stück). Regex entries match whole units and support alternatives and optional letters, for example scoops?|spoons?. Existing free-form short units remain supported.

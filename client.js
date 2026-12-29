@@ -272,14 +272,107 @@ window.onunhandledrejection = (e) => showError(e.reason.message);
 window.onbeforeunload = (e) => {
   if (dirty || saving || uploads || templateChanged()) e.preventDefault();
 };
-function leave() {
+const routes = {
+  library,
+  templates,
+  management,
+  languages,
+  accounts,
+  edit,
+  read,
+  preferences,
+  dictionary,
+};
+let page = null,
+  lastPage = 0,
+  replaying = false,
+  returning = false;
+function navButtons() {
+  if (!el("navBack")) return;
+  el("navBack").disabled = !page?.index;
+  el("navForward").disabled = !page || page.index >= lastPage;
+}
+async function navigate(name, ...args) {
+  if (replaying) {
+    navButtons();
+    return true;
+  }
+  if (!(await leave())) return false;
+  const same =
+    page?.name === name && JSON.stringify(page.args) === JSON.stringify(args);
+  if (!same) {
+    const index = page ? page.index + 1 : 0;
+    page = { name, args, index };
+    lastPage = index;
+    history[index ? "pushState" : "replaceState"](page, "");
+  }
+  navButtons();
+  return true;
+}
+window.addEventListener("popstate", async (e) => {
+  if (returning) {
+    returning = false;
+    return;
+  }
+  const next = e.state;
+  if (!page || !next || !Object.hasOwn(routes, next.name)) return;
+  if (!state) return;
+  if ((next.name === "edit" || next.name === "templates") && !state.staff)
+    return;
+  if (["accounts", "dictionary"].includes(next.name) && !state.manager) return;
+  const previous = page;
   if (
-    uploads ||
-    saving ||
-    ((dirty || templateChanged()) &&
-      !confirm(translate("Discard unsaved changes?")))
-  )
-    return false;
+    (next.name === "read" || next.name === "edit") &&
+    next.args[0] &&
+    !find(next.args[0])
+  ) {
+    next.name = "library";
+    next.args = [false, false];
+    history.replaceState(next, "");
+  }
+  if (!(await leave())) {
+    returning = true;
+    history.go(previous.index - next.index);
+    return;
+  }
+  page = next;
+  replaying = true;
+  try {
+    routes[next.name](...next.args);
+  } finally {
+    replaying = false;
+    navButtons();
+  }
+});
+function ask(message) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirmation";
+    dialog.setAttribute("aria-label", message);
+    dialog.innerHTML =
+      '<form method="dialog"><p></p><div class=row><button value="cancel" autofocus>' +
+      esc(translate("Cancel")) +
+      '</button><button class=primary value="yes">' +
+      esc(translate("Confirm")) +
+      "</button></div></form>";
+    dialog.querySelector("p").textContent = message;
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(dialog.returnValue === "yes");
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+async function leave() {
+  if (uploads || saving || document.querySelector("dialog[open]")) return false;
+  if (dirty || templateChanged()) {
+    clearTimeout(autosave);
+    if (!(await ask(translate("Discard unsaved changes?")))) {
+      if (dirty) autosave = setTimeout(() => save(false), 4000);
+      return false;
+    }
+  }
   clearTimeout(autosave);
   hideFieldInfo();
   dismissAmount();
@@ -303,30 +396,52 @@ function download(data, name = "nepitella.json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 const find = (id) => state.rows.find((x) => x.id === id);
+function managementLinks() {
+  return (
+    (state.manager
+      ? btn(translate("Accounts"), "accounts()") +
+        btn(translate("Amount dictionary"), "dictionary()")
+      : "") +
+    (state.manageLanguages ? btn(translate("Languages"), "languages()") : "")
+  );
+}
 function renderNavigation() {
   el("nav").innerHTML =
+    '<button id=navBack aria-label="' +
+    translate("Back") +
+    '" onclick="history.back()">←</button><button id=navForward aria-label="' +
+    translate("Forward") +
+    '" onclick="history.forward()">→</button>' +
     btn(translate("Recipes"), "library()") +
     (state.staff
       ? btn(translate("Drafts"), "library(true)") +
         btn(translate("Templates"), "templates()") +
         (state.manager || state.manageLanguages
-          ? btn(translate("Management"), "management()")
+          ? "<div class=manageMenu>" +
+            btn(translate("Management"), "management()") +
+            "<div class=manageOptions>" +
+            managementLinks() +
+            "</div></div>"
           : "") +
         btn(translate("+ New recipe"), "edit()", true)
       : "") +
     btn(translate("Preferences"), "preferences()");
+  navButtons();
 }
 async function landing() {
   await library(false, true);
 }
 async function library(drafts = false, start = false) {
-  if (!leave()) return;
+  if (!(await navigate("library", drafts, start))) return;
+  const requested = page;
   if (reviewing) {
     await post("review", { show: "no" });
     reviewing = false;
   }
   await languageSave;
-  state = await post("load");
+  const loaded = await post("load");
+  if (requested !== page) return;
+  state = loaded;
   restoreTimers(state);
   renderNavigation();
   if (start) {
@@ -378,7 +493,17 @@ async function library(drafts = false, start = false) {
     "</div></details>" +
     (drafts ? check("mine", translate("Only my drafts"), true) : "") +
     "<div class=grid id=cards></div>";
-  app.oninput = () => search(drafts);
+  const filters = ["query", "title", "category", "tags", "after", "before"];
+  for (const key of filters) el(key).value = page.filters?.[key] || "";
+  if (drafts) el("mine").checked = page.mine ?? true;
+  if (filters.slice(1).some((key) => val(key)))
+    app.querySelector("details").open = true;
+  app.oninput = () => {
+    page.filters = Object.fromEntries(filters.map((key) => [key, val(key)]));
+    page.mine = el("mine")?.checked;
+    history.replaceState(page, "");
+    search(drafts);
+  };
   search(drafts);
 }
 let results = [];
@@ -438,19 +563,19 @@ async function deleteDraft(id) {
   const draft = find(id);
   if (
     !draft?.draft ||
-    !confirm(
+    !(await ask(
       translate("Permanently delete this draft?") +
         "\n" +
         (draft.data.title || translate("Untitled draft")),
-    )
+    ))
   )
     return;
   await post("delete_draft", { id, version: draft.version });
   state.rows = state.rows.filter((row) => row.id !== id);
   if (el("mine")) search(true);
 }
-function templates() {
-  if (!leave()) return;
+async function templates() {
+  if (!(await navigate("templates"))) return;
   app.innerHTML =
     "<h1>" +
     translate("Templates") +
@@ -459,22 +584,56 @@ function templates() {
     "</section>";
   openTemplate("");
 }
-function management() {
-  if (!leave()) return;
+async function management() {
+  if (!(await navigate("management"))) return;
   app.innerHTML =
     "<h1>" +
     translate("Management") +
     "</h1><div class=grid>" +
-    (state.manager
-      ? "<section>" + btn(translate("Accounts"), "accounts()") + "</section>"
-      : "") +
-    (state.manageLanguages
-      ? "<section>" + btn(translate("Languages"), "languages()") + "</section>"
-      : "") +
+    managementLinks() +
     "</div>";
 }
-function languages() {
-  if (!state.manageLanguages || !leave()) return;
+async function dictionary() {
+  if (!state.manager || !(await navigate("dictionary"))) return;
+  app.innerHTML =
+    btn(translate("Management"), "management()") +
+    "<h1>" +
+    translate("Amount dictionary") +
+    "</h1><section>" +
+    input("term", translate("Amount term")) +
+    check("pattern", translate("Regular expression"), false) +
+    "<p>" +
+    translate(
+      "Match whole units, ignoring case. Use | for alternatives and ? for optional letters, e.g. Stück|Stk or cups?.",
+    ) +
+    "</p>" +
+    btn(translate("Add"), "changeTerm()", true) +
+    "<ul>" +
+    state.terms
+      .map(
+        (t) =>
+          "<li>" +
+          esc(t.term) +
+          (t.pattern ? " (Regex)" : "") +
+          " " +
+          btn(translate("Remove"), "changeTerm(" + t.id + ")") +
+          "</li>",
+      )
+      .join("") +
+    "</ul></section>";
+}
+async function changeTerm(id) {
+  if (id && !(await ask(translate("Remove this term?")))) return;
+  const data = await post(
+    "amount_term",
+    id ? { id } : { term: val("term"), pattern: yes("pattern") },
+  );
+  state.terms = data.terms;
+  if (page.name === "dictionary") dictionary();
+  feedback("Changes saved");
+}
+async function languages() {
+  if (!state.manageLanguages || !(await navigate("languages"))) return;
   app.innerHTML =
     btn(translate("Management"), "management()") +
     "<h1>" +
@@ -525,8 +684,8 @@ function languageOptions(selected, interfaceMode = false) {
     )
     .join("");
 }
-function accounts() {
-  if (!state.manager || !leave()) return;
+async function accounts() {
+  if (!state.manager || !(await navigate("accounts"))) return;
   app.innerHTML =
     btn(translate("Management"), "management()") +
     "<h1>" +
@@ -552,7 +711,9 @@ function accounts() {
     "<div id=account></div></section>";
 }
 async function hiddenRecipes() {
-  if (!confirm(translate("Show hidden recipes? You might spoil a surprise.")))
+  if (
+    !(await ask(translate("Show hidden recipes? You might spoil a surprise.")))
+  )
     return;
   await post("review", { show: "yes" });
   reviewing = true;
@@ -722,11 +883,11 @@ function templatePanel() {
 async function deleteTemplate(id) {
   const template = state.formats.find((f) => f.id === id);
   if (
-    !confirm(
+    !(await ask(
       translate("Remove this template from new recipes?") +
         "\n" +
         template.name,
-    )
+    ))
   )
     return;
   await post("delete_template", { id });
@@ -747,9 +908,12 @@ function templateChanged() {
     !!editor?.dataset.initial && editor.dataset.initial !== templateSnapshot()
   );
 }
-function openTemplate(id) {
+async function openTemplate(id) {
   const editor = el("templateEditor");
-  if (templateChanged() && !confirm(translate("Discard unsaved changes?"))) {
+  if (
+    templateChanged() &&
+    !(await ask(translate("Discard unsaved changes?")))
+  ) {
     el("templateChoice").value = editor.dataset.selected;
     return;
   }
@@ -908,8 +1072,8 @@ async function saveFormat() {
   });
   el("templateEditor").dataset.initial = "";
   state = await post("load");
-  templates();
-  openTemplate(saved.id);
+  await templates();
+  await openTemplate(saved.id);
 }
 function sections(d) {
   if (!d.sections) return [];
@@ -1513,8 +1677,8 @@ function renderSections(d) {
 function storedPrompt(id) {
   return rawSchema(id).find((r) => r.type === "ingredients")?.prompt || "";
 }
-function generatePrompt() {
-  if (!val("customPrompt") || confirm(translate("Replace custom prompt?")))
+async function generatePrompt() {
+  if (!val("customPrompt") || (await ask(translate("Replace custom prompt?"))))
     el("customPrompt").value = promptText(templateFields());
 }
 async function copyPrompt(id) {
@@ -1739,10 +1903,16 @@ function offerAmount(e) {
     : field.value
         .slice(0, end)
         .match(
-          /\(\s*(?:\d+(?:[.,]\d+)?(?:\s+\d+\/\d+|\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])?|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:[\p{L}µ°%]+\.?)?\s*\)$/u,
+          /\(\s*(?:\d+(?:[.,]\d+)?(?:\s+\d+\/\d+|\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])?|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:[\p{L}µ°% -]+\.?)?\s*\)$/u,
         );
   if (
     !match ||
+    (!timerSuggestion &&
+      !new RegExp(
+        "\\d\\s*(" + unitSource() + "|[\\p{L}µ°%]+\\.?|)\\s*\\)$",
+        "iu",
+      ).test(match[0]) &&
+      !/[¼½¾⅓⅔⅛⅜⅝⅞]/.test(match[0])) ||
     field.value.slice(0, match.index).endsWith("**") ||
     field.value.slice(end).startsWith("**")
   )
@@ -1909,8 +2079,8 @@ async function finishExit(keep) {
   dialog.close();
   await library(keep);
 }
-function edit(id) {
-  if (!leave()) return;
+async function edit(id) {
+  if (!(await navigate("edit", id))) return;
   if (!id && !state.formats.some((f) => f.current)) {
     app.innerHTML =
       "<section><h2>" +
@@ -1999,14 +2169,14 @@ function edit(id) {
     "</div></dialog>";
   drawSections(d);
   el("form").dataset.selected = val("form");
-  el("form").onchange = () => {
+  el("form").onchange = async () => {
     if (
       sectionData().some((f) => f.value.trim()) &&
-      !confirm(
+      !(await ask(
         translate(
           "Changing template clears the current section text. Continue?",
         ),
-      )
+      ))
     ) {
       el("form").value = el("form").dataset.selected;
       return;
@@ -2114,6 +2284,10 @@ async function save(publish) {
     return;
   }
   if (!editing) return;
+  if (document.querySelector("dialog.confirmation[open]")) {
+    if (dirty) autosave = setTimeout(() => save(false), 1000);
+    return;
+  }
   if (saving) {
     if (dirty) autosave = setTimeout(() => save(false), 1000);
     return;
@@ -2121,7 +2295,7 @@ async function save(publish) {
   if (
     publish &&
     !validate() &&
-    !confirm(translate("Save with formatting warnings?"))
+    !(await ask(translate("Save with formatting warnings?")))
   )
     return;
   clearTimeout(autosave);
@@ -2148,6 +2322,12 @@ async function save(publish) {
       else changes.removeImage = "yes";
     }
     current = await post("save", changes);
+    state.rows = state.rows.filter((x) => x.id !== current.id);
+    state.rows.unshift(current);
+    if (page?.name === "edit") {
+      page.args = [current.id];
+      history.replaceState(page, "");
+    }
     savedCover = cover;
     el("status").textContent = dirty ? "" : translate("Saved");
   } catch (e) {
@@ -2160,12 +2340,44 @@ async function save(publish) {
   if (publish && !dirty) library();
 }
 
+let cachedTerms, unitPattern;
+function unitSource() {
+  const terms = state?.terms;
+  if (terms !== cachedTerms || !unitPattern) {
+    cachedTerms = terms;
+    unitPattern = terms?.length
+      ? "(?:" +
+        terms
+          .map((t) =>
+            t.pattern ? "(?:" + t.term + ")" : t.term.replaceAll(".", "\\."),
+          )
+          .join("|") +
+        ")"
+      : "(?!)";
+  }
+  return unitPattern;
+}
+function allocationPattern() {
+  return new RegExp(
+    "([\\p{L}-]+)\\s*(?:\\*\\*)?\\(\\s*(\\d+(?:[.,]\\d+)?)\\s*(" +
+      unitSource() +
+      "|[a-z]*)\\s*\\)(?:\\*\\*)?",
+    "giu",
+  );
+}
 function parseIngredientLine(line) {
   const value = line
     .trim()
     .replace(/^(?:[-*•▪]|\d+[.)])\s+/, "")
     .replaceAll("**", "");
-  const tail = value.match(/^(.+?)\s*\((\d+(?:[.,]\d+)?)\s*([\p{L}µ]*)\)$/u);
+  const tail = value.match(
+    new RegExp(
+      "^(.+?)\\s*\\(\\s*(\\d+(?:[.,]\\d+)?)\\s*(" +
+        unitSource() +
+        "|[\\p{L}µ]*)\\s*\\)$",
+      "iu",
+    ),
+  );
   if (tail)
     return {
       name: tail[1].trim(),
@@ -2173,7 +2385,10 @@ function parseIngredientLine(line) {
       unit: tail[3],
     };
   const head = value.match(
-    /^(\d+(?:[.,]\d+)?)\s*(?:(kg|mg|g|ml|cl|dl|l|tsp|tbsp|cups?|oz|lb|EL|TL|Stück)\s+|\s+)(.+)$/i,
+    new RegExp(
+      "^(\\d+(?:[.,]\\d+)?)(?:\\s*(" + unitSource() + ")\\s+|\\s+)(.+)$",
+      "iu",
+    ),
   );
   return head
     ? {
@@ -2184,10 +2399,49 @@ function parseIngredientLine(line) {
     : { name: value };
 }
 function highlightAllocations(text) {
-  return text.replace(
-    /([\p{L}-]+)\s*(\(\d+(?:[.,]\d+)?\s*[a-zA-Z]*\))(?!\*\*)/gu,
-    "$1 **$2**",
+  return text.replace(allocationPattern(), (full, word) =>
+    full.includes("**")
+      ? full
+      : word + " **" + full.slice(word.length).trim() + "**",
   );
+}
+function guidedFrames(steps, language) {
+  const frames = [],
+    sentences = [];
+  const segmenter =
+    typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(language || "en", { granularity: "sentence" })
+      : null;
+  function flush() {
+    for (
+      let i = 0;
+      i < Math.max(1, sentences.length - 1) && sentences.length;
+      i++
+    ) {
+      frames.push({
+        index: sentences[i].index,
+        text: sentences
+          .slice(i, i + 2)
+          .map((s) => s.text)
+          .join(" "),
+      });
+    }
+    sentences.length = 0;
+  }
+  for (const step of steps) {
+    if (/\[timer:|!\[photo\]|\*\*|__|\+\+|~~|https?:\/\//i.test(step.text)) {
+      flush();
+      frames.push(step);
+      continue;
+    }
+    const parts = segmenter
+      ? Array.from(segmenter.segment(step.text), (x) => x.segment)
+      : step.text.split(/(?<=[.!?])\s+/);
+    for (const part of parts)
+      if (part.trim()) sentences.push({ index: step.index, text: part.trim() });
+  }
+  flush();
+  return frames;
 }
 function duration(text) {
   const match = text
@@ -2291,26 +2545,22 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     if (key === "multiple" && active < 2) continue;
     const text = line
       .slice(match?.[0].length || 0)
-      .replace(
-        /([\p{L}-]+)\s*(?:\*\*)?\((\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)\)(?:\*\*)?/gu,
-        (full, word, n, unit) => {
-          const item = aliases.get(word.toLowerCase()) || add(word, "", unit);
-          item.allocated = true;
-          if (!amount) return "";
-          if (!item.unit) item.unit = unit;
-          if (unit && item.unit !== unit)
-            issues.push(translate("Units for ") + word);
-          const scaled = rounded(
-            item,
-            +n.replace(",", ".") *
-              (item.policy === "fixed" ? 1 : amount / base),
-          );
-          item.used += scaled;
-          return (
-            word + " **(" + scaled + (item.unit ? " " + item.unit : "") + ")**"
-          );
-        },
-      );
+      .replace(allocationPattern(), (full, word, n, unit) => {
+        const item = aliases.get(word.toLowerCase()) || add(word, "", unit);
+        item.allocated = true;
+        if (!amount) return "";
+        if (!item.unit) item.unit = unit;
+        if (unit && item.unit.toLowerCase() !== unit.toLowerCase())
+          issues.push(translate("Units for ") + word);
+        const scaled = rounded(
+          item,
+          +n.replace(",", ".") * (item.policy === "fixed" ? 1 : amount / base),
+        );
+        item.used += scaled;
+        return (
+          word + " **(" + scaled + (item.unit ? " " + item.unit : "") + ")**"
+        );
+      });
     if (amount)
       steps.push({
         index,
@@ -2361,8 +2611,8 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     "</ul>";
   return { items, list, steps, issues };
 }
-function read(id) {
-  if (!leave()) return;
+async function read(id) {
+  if (!(await navigate("read", id))) return;
   current = find(id);
   step = 0;
   const d = current.data;
@@ -2423,13 +2673,20 @@ function read(id) {
       )
       .join("") +
     "</section></div><div id=guided hidden></div>";
-  el("options").oninput = update;
+  if (page.portions) el("portions").value = page.portions;
+  el("options").oninput = () => {
+    page.portions = val("portions");
+    history.replaceState(page, "");
+    update();
+  };
   update();
+  if (page.frame != null) guide(page.frame);
 }
 let plan;
 function update() {
   const d = current.data;
   plan = calculate(d, +val("portions"));
+  plan.frames = guidedFrames(plan.steps, state.language);
   if (+val("portions") <= 0) plan.issues.push(translate("Portions"));
   el("amounts").innerHTML = plan.issues.length
     ? translate("Choose compatible portions or units for ") +
@@ -2463,12 +2720,16 @@ function stepText(s) {
 }
 function guide(i) {
   const g = el("guided");
-  if (i < 0 || !plan.steps.length || plan.issues.length) {
+  if (i < 0 || !plan.frames.length || plan.issues.length) {
+    delete page.frame;
+    history.replaceState(page, "");
     g.hidden = true;
     el("layout").hidden = false;
     return;
   }
-  step = Math.min(i, plan.steps.length - 1);
+  step = Math.min(i, plan.frames.length - 1);
+  page.frame = step;
+  history.replaceState(page, "");
   g.hidden = false;
   el("layout").hidden = true;
   g.innerHTML =
@@ -2477,17 +2738,17 @@ function guide(i) {
     "" +
     (step + 1) +
     translate(" of ") +
-    plan.steps.length +
+    plan.frames.length +
     "<p class=step>" +
-    stepText(plan.steps[step]) +
+    stepText(plan.frames[step]) +
     "</p>" +
     fmt(current.data.comments) +
     '</section><div class="row bar">' +
     btn("←", "guide(Math.max(0,step-1))") +
     btn(translate("All steps"), "guide(-1)") +
     btn(
-      step === plan.steps.length - 1 ? translate("Finish") : "→",
-      step === plan.steps.length - 1 ? "guide(-1)" : "guide(step+1)",
+      step === plan.frames.length - 1 ? translate("Finish") : "→",
+      step === plan.frames.length - 1 ? "guide(-1)" : "guide(step+1)",
       true,
     ) +
     "</div>";
@@ -2631,8 +2892,8 @@ function tickTimers() {
   });
 }
 setInterval(tickTimers, 500);
-function preferences() {
-  if (!leave()) return;
+async function preferences() {
+  if (!(await navigate("preferences"))) return;
   renderPreferences(state.offset, localStorage.sound !== "off");
 }
 function renderPreferences(
@@ -2706,8 +2967,9 @@ async function historyList() {
       )
       .join("") || translate("No earlier revisions");
 }
-function restore(i) {
-  edit(current.id);
+async function restore(i) {
+  await edit(current.id);
+  if (!editing) return;
   for (const k of fields) el(k).value = historyData[i][k] || "";
   drawIngredients(historyData[i]);
   drawSections(historyData[i]);
