@@ -416,12 +416,11 @@ function managementLinks(dropdown = false) {
     btn(translate("Amounts"), "dictionary()") +
     btn(translate("Ingredients"), "ingredientDictionary()");
   const dictionaries = dropdown
-    ? "<div class=dictGroup>" +
-      btn(
-        translate("Dictionaries") + " ▸",
-        "this.parentElement.classList.toggle('expanded')",
-      ) +
-      "<div class=dictOptions>" +
+    ? '<div class=dictGroup><button class=dictToggle aria-expanded="false" aria-controls="dictChoices">' +
+      translate("Dictionaries") +
+      ' <span aria-hidden="true">▸</span></button><div class=dictOptions id=dictChoices hidden><button class=dictBack>← ' +
+      translate("Back") +
+      "</button>" +
       links +
       "</div></div>"
     : "<section><h2>" +
@@ -445,14 +444,125 @@ function renderNavigation() {
         (state.manager || state.manageLanguages
           ? "<div class=manageMenu>" +
             btn(translate("Management"), "management()") +
-            "<div class=manageOptions>" +
+            '<button class=manageToggle aria-label="' +
+            translate("Management menu") +
+            '" aria-expanded="false" aria-controls="manageChoices">▾</button><div class=manageOptions id=manageChoices hidden>' +
             managementLinks(true) +
             "</div></div>"
           : "") +
         btn(translate("+ New recipe"), "edit()", true)
       : "") +
     btn(translate("Preferences"), "preferences()");
+  bindManagementMenu();
 }
+function bindManagementMenu() {
+  const menu = el("nav").querySelector(".manageMenu");
+  if (!menu) return;
+  const toggle = menu.querySelector(".manageToggle"),
+    panel = el("manageChoices");
+  const group = panel.querySelector(".dictGroup"),
+    dict = el("dictChoices"),
+    trigger = group?.querySelector(".dictToggle");
+  function dictionaries(open) {
+    if (!group) return;
+    trigger.setAttribute("aria-expanded", String(open));
+    dict.hidden = !open;
+    panel.classList.remove("drill");
+    if (!open) return;
+    const box = group.getBoundingClientRect();
+    const width = dict.offsetWidth;
+    const right = box.right + width <= innerWidth - 8;
+    const drill = innerWidth <= 600 || (!right && box.left < width + 8);
+    panel.classList.toggle("drill", drill);
+    dict.classList.toggle("toLeft", !right && !drill);
+    dict.style.top = drill
+      ? ""
+      : Math.min(0, innerHeight - 8 - box.top - dict.offsetHeight) + "px";
+  }
+  function show(open) {
+    toggle.setAttribute("aria-expanded", String(open));
+    panel.hidden = !open;
+    dictionaries(false);
+    if (!open) return;
+    const box = menu.getBoundingClientRect();
+    panel.style.left =
+      Math.max(
+        8 - box.left,
+        Math.min(0, innerWidth - box.left - panel.offsetWidth - 8),
+      ) + "px";
+    panel.classList.toggle(
+      "above",
+      box.bottom + panel.offsetHeight > innerHeight - 8 &&
+        box.top > innerHeight - box.bottom,
+    );
+  }
+  menu.closeMenu = () => show(false);
+  toggle.onclick = (e) => show(panel.hidden || e.pointerType === "mouse");
+  menu.onpointerenter = (e) => {
+    if (e.pointerType === "mouse" && panel.hidden) show(true);
+  };
+  menu.onpointerleave = (e) => {
+    if (e.pointerType === "mouse" && !menu.contains(document.activeElement))
+      show(false);
+  };
+  menu.onfocusout = (e) => {
+    if (e.relatedTarget && !menu.contains(e.relatedTarget)) show(false);
+  };
+  menu.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (dict && !dict.hidden) {
+        dictionaries(false);
+        trigger.focus();
+      } else {
+        show(false);
+        toggle.focus();
+      }
+    } else if (e.key === "ArrowDown" && e.target === toggle) {
+      e.preventDefault();
+      show(true);
+      panel.querySelector("button").focus();
+    }
+  };
+  menu.addEventListener("click", (e) => {
+    const button = e.target.closest("button");
+    if (
+      button &&
+      button !== toggle &&
+      button !== trigger &&
+      !button.matches(".dictBack")
+    )
+      show(false);
+  });
+  if (!group) return;
+  group.onpointerenter = (e) => {
+    if (e.pointerType === "mouse" && innerWidth > 600) dictionaries(true);
+  };
+  group.onpointerleave = (e) => {
+    if (
+      e.pointerType === "mouse" &&
+      !group.contains(document.activeElement) &&
+      !panel.classList.contains("drill")
+    )
+      dictionaries(false);
+  };
+  trigger.onclick = (e) => {
+    dictionaries(dict.hidden || (e.detail > 0 && e.pointerType === "mouse"));
+    if (panel.classList.contains("drill"))
+      dict.querySelector(".dictBack").focus();
+  };
+  dict.querySelector(".dictBack").onclick = () => {
+    dictionaries(false);
+    trigger.focus();
+  };
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".manageMenu"))
+    el("nav").querySelector(".manageMenu")?.closeMenu();
+});
+window.addEventListener("resize", () =>
+  el("nav").querySelector(".manageMenu")?.closeMenu(),
+);
 async function landing() {
   await library(false, true);
 }
@@ -630,7 +740,7 @@ async function resetDemo() {
   if (
     !(await ask(
       translate(
-        "Reset all? This deletes all recipes, drafts, photos, templates, dictionaries and other accounts.",
+        "Reset all? This deletes all local backups, recipes, drafts, photos, templates, dictionaries and other accounts.",
       ),
     ))
   )
@@ -639,7 +749,7 @@ async function resetDemo() {
   if (
     !(await ask(
       translate(
-        "This cannot be undone. Only the initial admin account and built-in interface languages remain. Continue?",
+        "Backups will also be lost. This cannot be undone. Only the initial admin account and built-in interface languages remain. Continue?",
       ),
     ))
   )

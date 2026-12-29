@@ -40,3 +40,5 @@
 - [x] Add demo-only initial-admin reset with two warnings and typed confirmation. Verify using disposable data only.
 - [x] Require test changes in CI, run DOM and security checks, audit dependencies and document contributor obligations.
 - [ ] Require passing checks through GitHub branch rules before production. Review the Pillow advisory exception on every dependency update.
+- [x] Include local demo backup archives in the confirmed reset with locking and post-commit cleanup.
+- [x] Open Dictionaries to the side and support tapping into and back out of the submenu on phones.

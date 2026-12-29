@@ -150,12 +150,61 @@ test("Reset needs two distinct approvals and exact lowercase text", async (t) =>
     return { token: "test" };
   };
   const reset = w.api.resetDemo();
+  assert.match(d.querySelector("dialog").textContent, /local backups/);
   assert.equal(requests.length, 0);
   d.querySelector("dialog").close("yes");
   await waitFor(() => requests.length === 1 && d.querySelector("dialog"));
+  assert.match(
+    d.querySelector("dialog").textContent,
+    /Backups will also be lost/,
+  );
   d.querySelector("dialog").close("yes");
   await reset;
   d.querySelector("#resetWord").value = "RESET";
   await d.querySelector("dialog form").onsubmit({ preventDefault() {} });
   assert.deepEqual(requests, ["first", "second"]);
+});
+test("Phone menu opens on tap and drills into dictionaries with a Back control", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.innerWidth = 375;
+  await w.api.library();
+  const menu = d.querySelector(".manageToggle"),
+    panel = d.querySelector(".manageOptions"),
+    trigger = d.querySelector(".dictToggle"),
+    sub = d.querySelector(".dictOptions");
+  assert.ok(panel.hidden);
+  menu.click();
+  assert.equal(menu.getAttribute("aria-expanded"), "true");
+  trigger.click();
+  assert.ok(panel.classList.contains("drill"));
+  assert.ok(!sub.hidden);
+  assert.match(sub.textContent, /Amounts.*Ingredients/);
+  sub.querySelector(".dictBack").click();
+  assert.ok(sub.hidden && !panel.hidden);
+  trigger.click();
+  d.body.dispatchEvent(new w.Event("pointerdown", { bubbles: true }));
+  assert.ok(panel.hidden && sub.hidden);
+});
+test("Dictionaries prefer the right side, flip near the edge and close with Escape", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.library();
+  const group = d.querySelector(".dictGroup"),
+    dict = d.querySelector(".dictOptions");
+  Object.defineProperty(dict, "offsetWidth", { value: 200 });
+  d.querySelector(".manageToggle").click();
+  for (const [left, toLeft] of [
+    [220, false],
+    [790, true],
+  ]) {
+    group.getBoundingClientRect = () => ({ left, right: left + 180, top: 100 });
+    group.onpointerenter({ pointerType: "mouse" });
+    assert.equal(dict.classList.contains("toLeft"), toLeft);
+    assert.ok(!dict.hidden);
+    dict.dispatchEvent(
+      new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    assert.ok(dict.hidden);
+  }
 });

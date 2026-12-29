@@ -13,6 +13,33 @@ services:
       interval: 5s
       timeout: 4s
       retries: 10
+  backup-reset:
+    profiles: [demo]
+    build: .
+    user: "1000:10001"
+    command: ["python", "-m", "book.backup_reset"]
+    network_mode: none
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cpus: 0.15
+    mem_limit: 64m
+    pids_limit: 16
+    environment:
+      NEPITELLA_DEMO_RESET: "${NEPITELLA_DEMO_RESET:-0}"
+    volumes:
+      - reset-ipc:/run/nepitella-reset
+      - type: bind
+        source: ./backups
+        target: /archives
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/nepitella-reset/worker.sock && test -w /archives"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
   web:
     cpus: 1.0
     mem_limit: 768m
@@ -36,13 +63,14 @@ services:
       db:
         condition: service_healthy
     ports: ["${COOKBOOK_HOST:-127.0.0.1}:443:8000"]
-    volumes: [media:/data, ./cert:/cert:ro]
+    volumes: [media:/data, ./cert:/cert:ro, reset-ipc:/run/nepitella-reset:ro]
     command: ["gunicorn","--bind=0.0.0.0:8000","--timeout=30","--workers=2","--certfile=/cert/server.crt","--keyfile=/data/server.key","wsgi:application"]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true
     tmpfs: ["/tmp:size=96m,mode=1777,noexec,nosuid,nodev"]
 volumes:
+  reset-ipc:
   database:
     external: true
     name: ${DB_VOLUME:-nepitella_database}
