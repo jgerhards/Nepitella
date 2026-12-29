@@ -6,3 +6,4 @@ __pycache__/
 *.dump
 .ruff_cache/
 cert/
+node_modules/

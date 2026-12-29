@@ -1,0 +1,22 @@
+# A private, disposable network. No production volumes, .env file or published ports.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local-ci-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  web:
+    build: .
+    environment:
+      SECRET_KEY: ephemeral-django-test-key
+      DB_USER: postgres
+      APP_PASSWORD: local-ci-only
+    depends_on:
+      db:
+        condition: service_healthy
