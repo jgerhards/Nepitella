@@ -291,19 +291,13 @@ const routes = {
   read,
   preferences,
   dictionary,
+  ingredientDictionary,
 };
 let page = null,
-  lastPage = 0,
   replaying = false,
   returning = false;
-function navButtons() {
-  if (!el("navBack")) return;
-  el("navBack").disabled = !page?.index;
-  el("navForward").disabled = !page || page.index >= lastPage;
-}
 async function navigate(name, ...args) {
   if (replaying) {
-    navButtons();
     return true;
   }
   if (!(await leave())) return false;
@@ -312,10 +306,9 @@ async function navigate(name, ...args) {
   if (!same) {
     const index = page ? page.index + 1 : 0;
     page = { name, args, index };
-    lastPage = index;
     history[index ? "pushState" : "replaceState"](page, "");
   }
-  navButtons();
+
   return true;
 }
 window.addEventListener("popstate", async (e) => {
@@ -328,7 +321,11 @@ window.addEventListener("popstate", async (e) => {
   if (!state) return;
   if ((next.name === "edit" || next.name === "templates") && !state.staff)
     return;
-  if (["accounts", "dictionary"].includes(next.name) && !state.manager) return;
+  if (
+    ["accounts", "dictionary", "ingredientDictionary"].includes(next.name) &&
+    !state.manager
+  )
+    return;
   const previous = page;
   if (
     (next.name === "read" || next.name === "edit") &&
@@ -350,7 +347,6 @@ window.addEventListener("popstate", async (e) => {
     routes[next.name](...next.args);
   } finally {
     replaying = false;
-    navButtons();
   }
 });
 async function ask(message) {
@@ -415,22 +411,33 @@ function download(data, name = "nepitella.json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 const find = (id) => state.rows.find((x) => x.id === id);
-function managementLinks() {
+function managementLinks(dropdown = false) {
+  const links =
+    btn(translate("Amounts"), "dictionary()") +
+    btn(translate("Ingredients"), "ingredientDictionary()");
+  const dictionaries = dropdown
+    ? "<div class=dictGroup>" +
+      btn(
+        translate("Dictionaries") + " ▸",
+        "this.parentElement.classList.toggle('expanded')",
+      ) +
+      "<div class=dictOptions>" +
+      links +
+      "</div></div>"
+    : "<section><h2>" +
+      translate("Dictionaries") +
+      "</h2>" +
+      links +
+      "</section>";
   return (
     (state.manager
-      ? btn(translate("Accounts"), "accounts()") +
-        btn(translate("Amount dictionary"), "dictionary()")
+      ? btn(translate("Accounts"), "accounts()") + dictionaries
       : "") +
     (state.manageLanguages ? btn(translate("Languages"), "languages()") : "")
   );
 }
 function renderNavigation() {
   el("nav").innerHTML =
-    '<button id=navBack aria-label="' +
-    translate("Back") +
-    '" onclick="history.back()">←</button><button id=navForward aria-label="' +
-    translate("Forward") +
-    '" onclick="history.forward()">→</button>' +
     btn(translate("Recipes"), "library()") +
     (state.staff
       ? btn(translate("Drafts"), "library(true)") +
@@ -439,13 +446,12 @@ function renderNavigation() {
           ? "<div class=manageMenu>" +
             btn(translate("Management"), "management()") +
             "<div class=manageOptions>" +
-            managementLinks() +
+            managementLinks(true) +
             "</div></div>"
           : "") +
         btn(translate("+ New recipe"), "edit()", true)
       : "") +
     btn(translate("Preferences"), "preferences()");
-  navButtons();
 }
 async function landing() {
   await library(false, true);
@@ -610,7 +616,131 @@ async function management() {
     translate("Management") +
     "</h1><div class=grid>" +
     managementLinks() +
-    "</div>";
+    "</div>" +
+    (state.canReset
+      ? "<section><h2>" +
+        translate("Demo") +
+        "</h2>" +
+        btn(translate("Reset all"), "resetDemo()") +
+        "</section>"
+      : "");
+}
+async function resetDemo() {
+  if (!state.canReset) return;
+  if (
+    !(await ask(
+      translate(
+        "Reset all? This deletes all recipes, drafts, photos, templates, dictionaries and other accounts.",
+      ),
+    ))
+  )
+    return;
+  const first = await post("demo_reset", { stage: "first" });
+  if (
+    !(await ask(
+      translate(
+        "This cannot be undone. Only the initial admin account and built-in interface languages remain. Continue?",
+      ),
+    ))
+  )
+    return;
+  const second = await post("demo_reset", {
+    stage: "second",
+    token: first.token,
+  });
+  formDialog(
+    "Reset all",
+    input("resetWord", translate("Type reset to confirm.")),
+    "Reset all",
+    async () => {
+      const confirmation = val("resetWord");
+      if (confirmation !== "reset") throw Error("Type reset to confirm.");
+      await post("demo_reset", {
+        stage: "finish",
+        token: second.token,
+        confirmation,
+      });
+      localStorage.removeItem("sound");
+      localStorage.removeItem("timers");
+      localStorage.removeItem("split");
+      location.reload();
+    },
+  );
+}
+async function ingredientDictionary(id) {
+  if (!state.manager || !(await navigate("ingredientDictionary"))) return;
+  const row = state.ingredients.find((x) => x.id === id) || {};
+  app.innerHTML =
+    btn(translate("Management"), "management()") +
+    "<h1>" +
+    translate("Ingredient dictionary") +
+    "</h1><section>" +
+    input("entryName", translate("Ingredient name"), row.name) +
+    input(
+      "entryAliases",
+      translate("Aliases separated by commas"),
+      row.aliases?.join(", "),
+    ) +
+    input("entryUnit", translate("Default unit"), row.unit) +
+    "<label>" +
+    translate("Rounding") +
+    "<select id=entryPolicy>" +
+    Object.entries({
+      "": "Automatic",
+      exact: "Exact",
+      whole: "Whole only",
+      up: "Round up",
+      fixed: "Fixed",
+    })
+      .map(
+        ([v, label]) =>
+          '<option value="' +
+          v +
+          '" ' +
+          (v === row.policy ? "selected" : "") +
+          ">" +
+          translate(label) +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>" +
+    btn(
+      translate(row.id ? "Save" : "Add"),
+      "saveIngredient(" + (row.id || 0) + ")",
+      true,
+    ) +
+    (row.id ? btn(translate("Cancel"), "ingredientDictionary()") : "") +
+    "</section><section>" +
+    state.ingredients
+      .map(
+        (entry) =>
+          "<div class=row><strong>" +
+          esc(entry.name) +
+          "</strong> " +
+          esc(entry.aliases.join(", ")) +
+          " · " +
+          esc(entry.unit) +
+          " " +
+          btn(translate("Edit"), "ingredientDictionary(" + entry.id + ")") +
+          btn(translate("Remove"), "saveIngredient(" + entry.id + ",true)") +
+          "</div>",
+      )
+      .join("") +
+    "</section>";
+}
+async function saveIngredient(id, remove = false) {
+  if (remove && !(await ask(translate("Remove this term?")))) return;
+  const result = await post("ingredient", {
+    id: id || "",
+    remove: remove ? "yes" : "no",
+    name: val("entryName"),
+    aliases: val("entryAliases"),
+    unit: val("entryUnit"),
+    policy: val("entryPolicy"),
+  });
+  state.ingredients = result.ingredients;
+  if (page.name === "ingredientDictionary") await ingredientDictionary();
+  feedback("Changes saved");
 }
 async function dictionary() {
   if (!state.manager || !(await navigate("dictionary"))) return;
@@ -1104,6 +1234,8 @@ function sections(d) {
   }
 }
 function ingredientItem(item = {}) {
+  const entry = lookupIngredient(item.name);
+
   const row = document.createElement("li");
   row.dataset.group = item.group || "";
   row.dataset.inferred = item.inferred || "";
@@ -1154,12 +1286,22 @@ function ingredientItem(item = {}) {
     '" aria-label="' +
     translate("Remove ingredient") +
     '">×</button></div>';
-  row.querySelector("select").value = item.policy || "";
+  const rounding = row.querySelector("select");
+  rounding.value = item.policy || entry?.policy || "";
+  row.labels = item.labels || ingredientLabels(entry);
   const [name, quantity, unit, alias] = row.querySelectorAll("input");
+  name.setAttribute("list", "ingredientNames");
+  if (!unit.value && entry) unit.value = entry.unit;
+  let defaultUnit = !item.unit,
+    defaultPolicy = !item.policy;
+  rounding.onchange = () => {
+    defaultPolicy = false;
+  };
   quantity.oninput = () => {
     if (row.dataset.inferred) row.dataset.inferred = "";
   };
   unit.oninput = () => {
+    defaultUnit = false;
     row.dataset.autoUnit = "";
   };
   name.onpaste = (e) => {
@@ -1186,6 +1328,10 @@ function ingredientItem(item = {}) {
     app.oninput();
   };
   name.oninput = () => {
+    const match = lookupIngredient(name.value);
+    row.labels = ingredientLabels(match);
+    if (defaultUnit) unit.value = match?.unit || "";
+    if (defaultPolicy) rounding.value = match?.policy || "";
     if (row.dataset.inferred && !alias.value)
       alias.value = row.dataset.inferred;
   };
@@ -1211,6 +1357,14 @@ function addIngredient(after) {
   app.oninput();
 }
 function drawIngredients(d) {
+  el("ingredientNames").innerHTML = (state.ingredients || [])
+    .flatMap((entry) =>
+      ingredientLabels(entry).map(
+        (label) =>
+          '<option value="' + esc(label) + '">' + esc(entry.name) + "</option>",
+      ),
+    )
+    .join("");
   const list = el("ingredients");
   list.replaceChildren(...parseIngredients(d.ingredients).map(ingredientItem));
   if (!list.children.length) list.append(ingredientItem());
@@ -1229,6 +1383,7 @@ function ingredientData(raw = false) {
         alias,
         policy: row.querySelector("select").value,
         group: row.dataset.group,
+        labels: row.labels,
         ...(row.dataset.inferred
           ? {
               inferred: row.dataset.inferred,
@@ -1283,7 +1438,9 @@ function syncIngredients() {
       if (
         name.value === row.dataset.inferred &&
         !alias.value &&
-        !row.querySelector("select").value &&
+        (!row.querySelector("select").value ||
+          row.querySelector("select").value ===
+            lookupIngredient(name.value)?.policy) &&
         row.dataset.autoUnit
       )
         row.remove();
@@ -1846,7 +2003,7 @@ function dismissAmount() {
   amountHint?.button.remove();
   amountHint = null;
 }
-function timerDialog(title, body, action, submit) {
+function formDialog(title, body, action, submit) {
   const dialog = document.createElement("dialog");
   dialog.innerHTML =
     "<form><h2>" +
@@ -1887,7 +2044,7 @@ function insertTimer(key) {
     end = field.selectionEnd;
   const selection = field.value.slice(start, end);
   const hint = "Duration (8:30min, 1:30h, 30 sec)";
-  timerDialog(
+  formDialog(
     "Insert timer",
     input("timerValue", translate(hint), selection || "10 min"),
     "Insert timer",
@@ -2000,6 +2157,7 @@ function recipeKey(event) {
       return;
     }
   }
+  if (event.key === "Escape") app.querySelector(".ingredientHints")?.remove();
   if (!amountHint) return;
   if (event.key === "Enter" || event.key === "Escape") {
     event.preventDefault();
@@ -2012,6 +2170,8 @@ function recipeKey(event) {
 document.addEventListener("keydown", recipeKey, true);
 app.addEventListener("focusout", (e) => {
   if (e.target === amountHint?.field) dismissAmount();
+  if (!e.relatedTarget?.closest?.(".ingredientHints"))
+    app.querySelector(".ingredientHints")?.remove();
   typingField = null;
 });
 app.addEventListener("pointerdown", (e) => {
@@ -2143,7 +2303,7 @@ async function edit(id) {
     '</div></section><div id=layout class="' +
     (localStorage.split === "yes" ? "split" : "") +
     '"><section id="ingredientPanel" class="ingredientPanel"><h2></h2>' +
-    '<ul class="ingredients" tabindex="-1" id="ingredients"></ul>' +
+    '<datalist id=ingredientNames></datalist><ul class="ingredients" tabindex="-1" id="ingredients"></ul>' +
     btn(translate("+ Add ingredient"), "addIngredient()") +
     "<p><small>" +
     translate("Leave quantity blank to use the amounts in the steps.") +
@@ -2222,6 +2382,7 @@ async function edit(id) {
     preview();
     recordEdit(event);
     offerAmount(event);
+    suggestIngredients(event);
     dirty = true;
     el("status").textContent = "";
     clearTimeout(autosave);
@@ -2236,11 +2397,65 @@ async function edit(id) {
       complete(e);
   };
 }
+function suggestIngredients(event) {
+  app.querySelector(".ingredientHints")?.remove();
+  const field = event?.target;
+  if (
+    !field?.matches(".autoList[data-instructions=true] textarea") ||
+    event.isComposing ||
+    field.selectionStart !== field.selectionEnd
+  )
+    return;
+  const prefix = field.value
+    .slice(0, field.selectionStart)
+    .match(/[\p{L}-]{2,}$/u)?.[0];
+  if (!prefix) return;
+  const matches = (state.ingredients || [])
+    .flatMap(ingredientLabels)
+    .filter(
+      (n) =>
+        n.length > prefix.length &&
+        n.toLowerCase().startsWith(prefix.toLowerCase()),
+    )
+    .slice(0, 4);
+  if (!matches.length) return;
+  const hints = document.createElement("div");
+  hints.className = "ingredientHints";
+  for (const label of matches) {
+    const button = document.createElement("button");
+    button.className = "ingredientHint";
+    button.textContent = label;
+    button.onmousedown = (e) => e.preventDefault();
+    button.onclick = () => {
+      field.focus();
+      field.setRangeText(
+        label.slice(prefix.length),
+        field.selectionStart,
+        field.selectionEnd,
+        "end",
+      );
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    hints.append(button);
+  }
+  field.closest(".writer").after(hints);
+}
 function complete(e) {
   const t = e.target,
     prefix = t.value.slice(0, t.selectionStart).split(/\s/).pop().toLowerCase();
   if (!prefix) return;
-  for (const item of ingredientData()) {
+  const hint = t.closest("li")?.querySelector(".ingredientHint");
+  if (hint) {
+    e.preventDefault();
+    hint.click();
+    return;
+  }
+  for (const item of [
+    ...ingredientData(),
+    ...(state.ingredients || []).flatMap((x) =>
+      ingredientLabels(x).map((name) => ({ name, unit: x.unit })),
+    ),
+  ]) {
     const { name, n, unit: u, alias } = item,
       word = alias || name;
     if (word && word.toLowerCase().startsWith(prefix)) {
@@ -2360,6 +2575,23 @@ async function save(publish) {
 }
 
 let cachedTerms, unitPattern;
+function ingredientLabels(entry) {
+  return entry ? [entry.name, ...entry.aliases] : [];
+}
+function lookupIngredient(name) {
+  const key = name?.trim().toLowerCase();
+  return (
+    (key &&
+      state.ingredients?.find((x) =>
+        ingredientLabels(x).some((label) => label.toLowerCase() === key),
+      )) ||
+    null
+  );
+}
+function literal(text) {
+  return text.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+}
+
 function unitSource() {
   const terms = state?.terms;
   if (terms !== cachedTerms || !unitPattern) {
@@ -2376,9 +2608,22 @@ function unitSource() {
   }
   return unitPattern;
 }
-function allocationPattern() {
+function allocationPattern(extra = []) {
+  const names = [
+    ...(state.ingredients || []).flatMap(ingredientLabels),
+    ...extra,
+  ].filter((n) => typeof n === "string" && n && n.length <= 80);
+  const terms = [...new Set(names)]
+    .sort((a, b) => b.length - a.length)
+    .map(literal);
+  const prefix = terms.length
+    ? "(?<![\\p{L}-])(?:" + terms.join("|") + ")|"
+    : "";
+
   return new RegExp(
-    "([\\p{L}-]+)\\s*(?:\\*\\*)?\\(\\s*(\\d+(?:[.,]\\d+)?)\\s*(" +
+    "(" +
+      prefix +
+      "[\\p{L}-]+)\\s*(?:\\*\\*)?\\(\\s*(\\d+(?:[.,]\\d+)?)\\s*(" +
       unitSource() +
       "|[a-z]*)\\s*\\)(?:\\*\\*)?",
     "giu",
@@ -2519,7 +2764,22 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     steps = [],
     issues = [],
     aliases = new Map();
-  function add(name, n, unit = "", policy = "", group = "", alias = "") {
+  function add(
+    name,
+    n,
+    unit = "",
+    policy = "",
+    group = "",
+    alias = "",
+    labels,
+  ) {
+    const entry = lookupIngredient(name);
+    unit = unit || entry?.unit || "";
+    policy = policy || entry?.policy || "";
+    if (!n && entry && !labels) name = entry.name;
+    const variants = Array.isArray(labels)
+      ? labels.filter((x) => typeof x === "string")
+      : ingredientLabels(entry);
     const item = {
       name,
       n,
@@ -2530,7 +2790,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
       allocated: false,
     };
     items.push(item);
-    for (const key of [alias, name, name.split(" (")[0]])
+    for (const key of [...variants, alias, name, name.split(" (")[0]])
       if (key) aliases.set(key.toLowerCase(), item);
     return item;
   }
@@ -2548,6 +2808,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
         item.policy,
         item.group,
         item.alias,
+        item.labels,
       ).rowIndex = rowIndex;
   }
   const active = Object.values(choices).filter((x) => x > 0).length;
@@ -2556,6 +2817,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
       issues.push(item.name);
     return item.policy === "up" ? Math.ceil(n - 1e-9) : +n.toFixed(5);
   };
+  const pattern = allocationPattern(aliases.keys());
   for (const [index, line] of lines(d.steps).entries()) {
     const match = line.match(/^\[(?!timer:)([^\]]+)\]\s*/i);
     const key = match?.[1],
@@ -2564,7 +2826,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     if (key === "multiple" && active < 2) continue;
     const text = line
       .slice(match?.[0].length || 0)
-      .replace(allocationPattern(), (full, word, n, unit) => {
+      .replace(pattern, (full, word, n, unit) => {
         const item = aliases.get(word.toLowerCase()) || add(word, "", unit);
         item.allocated = true;
         if (!amount) return "";
@@ -2816,7 +3078,7 @@ function timer(index, seconds, slot) {
   const recipe = current.id;
   const key = recipe + "-" + index + (slot ? "-" + slot : "");
   const meta = state.overrides._timers;
-  timerDialog(
+  formDialog(
     "Start timer",
     "<p>" +
       timerLabel(seconds) +

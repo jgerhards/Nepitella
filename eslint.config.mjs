@@ -19,7 +19,7 @@ export default [
     languageOptions: { globals: { translate: "readonly", german: "writable" } },
   },
   {
-    files: ["check.js"],
+    files: ["check.js", "ui.test.js"],
     languageOptions: {
       sourceType: "commonjs",
       globals: { ...globals.node, calculate: "readonly" },

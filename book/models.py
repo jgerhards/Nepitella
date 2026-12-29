@@ -48,3 +48,16 @@ class Language(models.Model):
 class AmountTerm(models.Model):
     term = models.CharField(max_length=60, unique=True)
     pattern = models.BooleanField(default=False)
+
+
+class Ingredient(models.Model):
+    name = models.CharField(max_length=80)
+    unit = models.CharField(max_length=32, blank=True)
+    policy = models.CharField(max_length=8, blank=True)
+    aliases = models.JSONField(default=list)
+
+
+class IngredientLabel(models.Model):
+    # Canonical names and aliases share one case-insensitive namespace.
+    key = models.CharField(primary_key=True, max_length=240)
+    ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE)

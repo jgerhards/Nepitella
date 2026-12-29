@@ -2,6 +2,9 @@ name: Nepitella CI
 
 # Also check draft pull requests and new commits pushed to an open PR.
 on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -14,6 +17,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  checks:
+    name: Test changes and Python dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # Compare the candidate merge to its first parent, the PR base.
+      - name: Require corresponding tests for application changes
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          added=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD)
+          if grep -Eq '^(book/.*[.]py|settings[.]py|wsgi[.]py)$' <<< "$changed" && ! grep -Eq '^book/test.*[.]py$' <<< "$added"; then
+            echo "::error::Backend changes need new or updated Django tests in book/test*.py."
+            exit 1
+          fi
+          if grep -Eq '^(client[.]js|locale[.]js|.*[.]html)$' <<< "$changed" && ! grep -Eq '^(check[.]js|ui[.]test[.]js)$' <<< "$added"; then
+            echo "::error::UI changes need regression tests in ui.test.js or check.js."
+            exit 1
+          fi
+      - name: Audit locked Python dependencies
+        run: |
+          # Pillow 13.0.0 ImageMath division is unused. See DESIGN.md.
+          grep -Fxq "pillow==13.0.0" requirements.txt || { echo "::error::Review Pillow and remove the temporary advisory exception."; exit 1; }
+          if git grep -n ImageMath -- book; then echo "::error::Remove the Pillow advisory exception before using ImageMath."; exit 1; fi
+          docker run --rm -v "$PWD/requirements.txt:/requirements.txt:ro" python:3.13-slim sh -ec '
+            pip install --quiet pip-audit==2.10.1
+            pip-audit --disable-pip --no-deps -r /requirements.txt --ignore-vuln CVE-2026-137940'
+
   backend:
     name: Python and PostgreSQL
     runs-on: ubuntu-latest
@@ -34,7 +70,7 @@ jobs:
       - name: Start an isolated PostgreSQL database
         run: docker compose up --wait --wait-timeout 60 db
       - name: Validate Django configuration
-        run: docker compose run --rm -T web python -m django check
+        run: docker compose run --rm -T web python -m django check --deploy --fail-level WARNING
       - name: Check for model changes missing a migration
         run: |
           docker compose run --rm -T web python -m django makemigrations --check --dry-run || {
@@ -58,9 +94,11 @@ jobs:
           persist-credentials: false
       - name: Install locked developer tools without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit JavaScript dependencies
+        run: npm audit --audit-level=high
       - name: Check JavaScript with ESLint
         run: npm run lint
       - name: Check formatting with Prettier
         run: npm run format:check
-      - name: Test ingredient totals, portions and rounding
+      - name: Test recipe calculations and UI interactions
         run: npm test

@@ -4,7 +4,7 @@
 Open the configured HTTPS address over the existing VPN. For initial administrator setup run bash connect.sh over SSH. Verify the self-signed certificate fingerprint before entering credentials.
 
 ## Writing
-Use the ingredient rows to enter names, quantities, units, optional aliases and rounding. Omit an amount to use step totals. One step per line. Type flour (250 g) or flour **(250 g)**. Use the same unit throughout. Unqualified mentions add nothing. The current parser recognizes the word before a decimal amount. Check multiword names manually and give them a unique one-word alias. Press Enter to add a bullet or numbered step. Use an Images field to paste or select photos. Quantities are based on the default portion count. Check totals before cooking.
+Use the ingredient rows to enter names, quantities, units, optional aliases and rounding. Omit an amount to use step totals. One step per line. Type flour (250 g) or flour **(250 g)**. Use the same unit throughout. Unqualified mentions add nothing. The parser recognizes dictionary names and aliases before decimal amounts. Unknown ingredients fall back to one-word matching. Press Enter to add a bullet or numbered step. Use an Images field to paste or select photos. Quantities are based on the default portion count. Check totals before cooking.
 
 Ctrl+S saves a draft. Publish updates the shared version. Open Management → Accounts to create users or Templates to copy a template prompt. Export results downloads JSON for the current search. This omits photo bytes, revisions and accounts.
 
@@ -52,8 +52,17 @@ Click a timer in cooking mode to start it. Preferences sets your default adjustm
 New timers are saved to your account. Reopen or refresh to see elapsed time, including on another device. A closed tab cannot sound an alarm. Old browser-only timers are not imported.
 
 ## Navigation, cooking and amounts
-Use the browser history buttons or header arrows to move between pages. Search filters, portions and the current cooking frame are restored during navigation. Guided cooking shows overlapping pairs of plain sentences. A lone sentence or a step with formatting, a link, a photo or a timer stays on its own.
+Use the browser history buttons to move between pages. Search filters, portions and the current cooking frame are restored during navigation. Guided cooking shows overlapping pairs of plain sentences. A lone sentence or a step with formatting, a link, a photo or a timer stays on its own.
 
 Hover over Management or focus it with the keyboard for shortcuts. Click it for the full page. Account managers can open Amount dictionary to add or remove units. Common German and English units are prefilled. Literal terms match regardless of case, including Eier ( 3 Stück). Regex entries match whole units and support alternatives and optional letters, for example scoops?|spoons?. Existing free-form short units remain supported.
 
 Preferences accepts Ctrl+S or Cmd+S to save without leaving. When navigating away with unsaved timer changes, choose Save to continue after saving, Leave anyway to discard them, or Cancel to stay. Interface language still saves immediately.
+
+## Ingredient dictionary
+Managers can use Management → Dictionaries → Ingredients or Amounts. Enter a literal ingredient name, up to 20 comma-separated aliases, a default unit and rounding behavior. Names and aliases must be unique regardless of case. Type into an ingredient row for suggestions, or type two letters in Instructions and click a suggestion or press Tab. Manual units and rounding take priority. Use the browser Back and Forward controls to navigate.
+
+## Demo controls
+Reset all is disabled unless NEPITELLA_DEMO_RESET=1 is explicitly configured. It appears on Management for the original verified superuser (ID 1). Two warnings and an exact lowercase reset confirmation are required. It clears cookbook data, uploads, dictionaries, custom languages, personal settings and other accounts. The original login and authenticator, built-in English and German, deployment configuration, TLS keys and external backups survive. Use only in an idle demo with no concurrent editors. Reset does not securely erase backup copies or data on other devices.
+
+## Checks
+See AGENTS.md for required regression tests. GitHub Actions runs on PRs, weekly and on demand. The workflow checks corresponding test-file changes, lints, dependency advisories, deployment settings, database migrations, Django tests, calculations and DOM interactions. Review test quality in each PR. Configure repository rules on main to require all three jobs if server-side merge enforcement is desired.

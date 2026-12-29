@@ -1,5 +1,21 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Ingredient dictionary": "Zutatenwörterbuch",
+  "Aliases separated by commas": "Alternative Namen mit Komma trennen",
+  "Default unit": "Standardeinheit",
+  Dictionaries: "Wörterbücher",
+  Amounts: "Mengen",
+  "Reset all": "Alles zurücksetzen",
+  "Reset all? This deletes all recipes, drafts, photos, templates, dictionaries and other accounts.":
+    "Alles zurücksetzen? Alle Rezepte, Entwürfe, Fotos, Vorlagen, Wörterbücher und anderen Konten werden gelöscht.",
+  "This cannot be undone. Only the initial admin account and built-in interface languages remain. Continue?":
+    "Dies kann nicht rückgängig gemacht werden. Nur das ursprüngliche Administratorkonto und die integrierten Sprachen bleiben erhalten. Fortfahren?",
+  "Type reset to confirm.": "Zur Bestätigung reset eingeben.",
+  "Reset expired. Start again.":
+    "Bestätigung abgelaufen. Bitte erneut beginnen.",
+  "Invalid ingredient.": "Ungültige Zutat.",
+  "Ingredient name or alias already in use.":
+    "Name oder Alias wird bereits verwendet.",
   "Leave anyway": "Trotzdem verlassen",
   "You have unsaved preferences. Save before leaving?":
     "Du hast ungespeicherte Einstellungen. Vor dem Verlassen speichern?",

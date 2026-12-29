@@ -14,3 +14,13 @@ Timer writes lock the user's Preferences row. The overrides JSON retains legacy 
 History entries contain route names, arguments and view options. Keep editable documents and passwords out of history. Confirmations use modal dialogs and respect the current theme. Tab-close warnings remain browser-controlled.
 
 Migration 0004 seeds the shared unit dictionary. Only managers may write entries. The server limits regex syntax to letters, spaces, hyphens, alternatives and up to six optional letters. Never accept arbitrary browser regex from stored form input. Cooking frames retain original step indices for timer settings.
+
+## Demo isolation and reset
+The browser never decides authorization. Management writes require authenticated staff with verified second factor and manager privileges. IngredientLabel enforces a unique casefolded namespace for literal names and aliases inside the same transaction. Recipe rows store labels, units and rounding so dictionary removal does not erase their meaning. Escape all labels before HTML or pattern construction.
+
+Reset checks an explicit demo flag, initial superuser ID, verified session, two successive session challenges (two minutes each) and exact confirmation. Challenges are consumed on use. Related drafts are detached inside the transaction before deletion. Upload cleanup runs after commit only for JPEG files in photos and inline. File cleanup failures are logged separately and do not roll back database changes. The TLS key lives outside those folders.
+
+## CI and deployment
+Use the private VPN and HTTPS. Never publish this demo directly to the Internet. The container runs unprivileged with a read-only root, no capabilities, and a temporary writable cache. Keep HSTS_SECONDS at zero for the self-signed IP demo. CI checks the trusted-host profile with HSTS enabled. Use a trusted certificate and review HSTS before production. Pull requests cannot use deployment secrets. The PR test-file check is a minimum safeguard. Reviewers must check coverage and test assertions.
+
+The Python audit excludes CVE-2026-137940 for pinned Pillow 13.0.0 only. The affected ImageMath arithmetic is unused. Uploads are restricted to JPEG, PNG and WebP. Remove the exception on the next Pillow update and reassess before changing upload formats or adding ImageMath. No other advisories are excluded.
