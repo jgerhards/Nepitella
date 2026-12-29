@@ -264,6 +264,7 @@ function feedback(message) {
 function showError(message, success = false) {
   el("alert").setAttribute("role", "status");
   el("alert").classList.toggle("success", success);
+  el("alert").classList.toggle("saved", success && message === "Changes saved");
   clearTimeout(errorTimeout);
   el("alert").textContent = translate(message);
   errorTimeout = setTimeout(() => (el("alert").textContent = ""), 3800);
@@ -2949,13 +2950,13 @@ function changeLanguage(language) {
     });
 }
 async function savePrefs() {
-  localStorage.sound = yes("sound") === "yes" ? "on" : "off";
-  await post("timer", {
-    offset: +val("offset"),
-    expiry: val("timerExpiry"),
-  });
+  const sound = yes("sound") === "yes" ? "on" : "off";
+  const offset = +val("offset");
+  const result = await post("timer", { offset, expiry: val("timerExpiry") });
+  state.offset = offset;
+  state.overrides = result.overrides;
+  localStorage.sound = sound;
   feedback("Changes saved");
-  library();
 }
 let historyData;
 async function historyList() {

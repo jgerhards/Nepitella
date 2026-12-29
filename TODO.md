@@ -28,7 +28,7 @@
 - [x] Separate ordered Instructions from ordinary lists and restrict automatic totals to instructions.
 - [x] Edit transcription prompts per template version and copy from the recipe editor.
 - [x] Insert explicit timers or accept a duration suggestion while typing.
-- [x] Show centered save and error feedback and indicate busy actions.
+- [x] Keep Preferences open after saving. Show save feedback near the bottom, center errors and indicate busy actions.
 - [x] Support colon durations, keyboard suggestions, timer insertion dialog, account-persistent timers and per-timer expiry overrides.
 - [x] Add browser and header navigation with library filters and cooking position.
 - [x] Advance guided cooking one plain sentence at a time in overlapping pairs.
