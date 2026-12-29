@@ -1,6 +1,7 @@
 FROM python:3.13-slim
 WORKDIR /app
-RUN pip install --no-cache-dir 'Django>=5.2,<5.3' 'psycopg[binary]>=3.2,<4' gunicorn django-otp 'qrcode[pil]' cryptography ruff pyotp jsonpatch
+COPY requirements.txt .
+RUN pip install --no-cache-dir --no-deps -r requirements.txt && pip check
 RUN useradd -u 10001 -m nepitella && mkdir /data && chown nepitella /data
 COPY . .
 RUN chmod -R a+rX /app/book

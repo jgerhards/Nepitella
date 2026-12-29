@@ -5,3 +5,8 @@ backups
 .env.*
 cert/
 node_modules/
+*.dump
+*.zip
+*.pem
+.github/
+__pycache__/

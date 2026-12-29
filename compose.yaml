@@ -20,6 +20,10 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      NEPITELLA_DEMO_RESET: "${NEPITELLA_DEMO_RESET:-0}"
+      HSTS_SECONDS: "${HSTS_SECONDS:-0}"
+      HSTS_INCLUDE_SUBDOMAINS: "${HSTS_INCLUDE_SUBDOMAINS:-0}"
+      HSTS_PRELOAD: "${HSTS_PRELOAD:-0}"
       COOKBOOK_HOST: "${COOKBOOK_HOST:-127.0.0.1}"
       APP_PASSWORD: ${APP_PASSWORD}
       SECRET_KEY: ${SECRET_KEY}
@@ -35,6 +39,9 @@ services:
     volumes: [media:/data, ./cert:/cert:ro]
     command: ["gunicorn","--bind=0.0.0.0:8000","--timeout=30","--workers=2","--certfile=/cert/server.crt","--keyfile=/data/server.key","wsgi:application"]
     security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=96m,mode=1777,noexec,nosuid,nodev"]
 volumes:
   database:
     external: true

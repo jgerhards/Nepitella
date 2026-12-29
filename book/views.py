@@ -28,6 +28,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image
 
+from .management_api import can_reset, edit_ingredient, ingredients, reset_demo
 from .models import AmountTerm, Format, Language, Preferences, Recipe, Revision, User
 
 cipher = Fernet(
@@ -279,6 +280,8 @@ def api(r):
             {
                 "terms": list(AmountTerm.objects.order_by("term").values()),
                 "uid": user.pk,
+                "ingredients": ingredients(),
+                "canReset": can_reset(r),
                 "staff": user.is_staff,
                 "manager": manager,
                 "manageLanguages": manage_languages,
@@ -326,6 +329,12 @@ def api(r):
     if action == "review" and review:
         r.session["review"] = time.time() + 300 if r.POST["show"] == "yes" else 0
         return ok
+    if action == "demo_reset":
+        return reset_demo(r)
+    if action == "ingredient":
+        if not manager:
+            raise PermissionDenied
+        return edit_ingredient(r)
     if action == "amount_term":
         if not manager:
             raise PermissionDenied
@@ -577,3 +586,19 @@ urlpatterns = [
     path("inline/<uuid:token>/", inline_photo),
     path("photo/<int:pk>/", photo),
 ]
+
+
+def browser_policy(get_response):
+    def respond(request):
+        response = get_response(request)
+        # Existing templates use inline handlers and styles. Block third-party
+        # resources, framing, plugins and off-site form submissions.
+        response["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'self'; object-src 'none'; img-src 'self' data: blob:; "
+            "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+        )
+        response["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        return response
+
+    return respond

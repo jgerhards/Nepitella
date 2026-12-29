@@ -12,13 +12,13 @@
 
 ## Authoring and operations backlog
 - [ ] Recognize multiword ingredients, aliases and fractions reliably, support stable allocation IDs, rational scaling, compatible unit conversion and server-side checks. Review ambiguous mentions instead of inferring ingredients from ordinary prose.
-- [ ] Suggest reusable ingredient notes and separate emphasis suggestions for temperatures. Add ingredient name completion across recipes.
+- [ ] Suggest reusable ingredient notes and separate emphasis suggestions for temperatures.
 - [ ] Offer scaled recipe alternatives when whole ingredients prevent scaling.
 - [ ] Support simultaneous variations, optional shared steps and splitting dough in guided mode.
 - [ ] Add shopping lists and print layouts.
 - [ ] Add local recipe translation with review and per-language content. Keep transcription manual via prompts for now.
 - [ ] Add portable import/export including images, and configurable scheduled/change-triggered backups, retention, off-host copies and tested restores.
-- [ ] Add browser regression coverage for clipboard, undo, timers, touch cooking and saving preferences. Test keyboard and screen-reader access.
+- [ ] Add browser regression coverage for clipboard, undo, timers, touch cooking and real-device preferences. Test keyboard and screen-reader access.
 - [ ] Migrate legacy plain-text timers with user review.
 - [ ] Review storage for unused pasted photos and history retention.
 
@@ -30,9 +30,13 @@
 - [x] Insert explicit timers or accept a duration suggestion while typing.
 - [x] Keep Preferences open after saving. Show save feedback near the bottom, center errors and indicate busy actions.
 - [x] Support colon durations, keyboard suggestions, timer insertion dialog, account-persistent timers and per-timer expiry overrides.
-- [x] Add browser and header navigation with library filters and cooking position.
+- [x] Add browser navigation with library filters and cooking position.
 - [x] Advance guided cooking one plain sentence at a time in overlapping pairs.
 - [x] Add a seeded amount dictionary with literal and bounded regex entries.
 - [x] Add management shortcuts on hover and keyboard focus.
 - [x] Replace native in-app confirmations with centered themed dialogs.
 - [x] Warn before leaving unsaved Preferences, continue to the destination after saving, and support Ctrl+S or Cmd+S.
+- [x] Add literal ingredient names, aliases, defaults and typing suggestions under Management → Dictionaries.
+- [x] Add demo-only initial-admin reset with two warnings and typed confirmation. Verify using disposable data only.
+- [x] Require test changes in CI, run DOM and security checks, audit dependencies and document contributor obligations.
+- [ ] Require passing checks through GitHub branch rules before production. Review the Pillow advisory exception on every dependency update.

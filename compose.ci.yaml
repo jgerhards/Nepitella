@@ -14,7 +14,11 @@ services:
   web:
     build: .
     environment:
-      SECRET_KEY: ephemeral-django-test-key
+      SECRET_KEY: ephemeral-django-test-key-only-not-for-any-real-installation-0123456789
+      HSTS_SECONDS: "31536000"
+      HSTS_INCLUDE_SUBDOMAINS: "1"
+      HSTS_PRELOAD: "1"
+      NEPITELLA_DEMO_RESET: "0"
       DB_USER: postgres
       APP_PASSWORD: local-ci-only
     depends_on:
