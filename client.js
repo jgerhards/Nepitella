@@ -292,6 +292,117 @@ const routes = {
   dictionary,
   ingredientDictionary,
 };
+// URLs identify screens. Search terms, filters and cooking position stay
+// in the browser history entry, never in the request path.
+const screenPaths = {
+  management: "/management/",
+  accounts: "/management/accounts/",
+  languages: "/management/languages/",
+  dictionary: "/management/dictionaries/amounts/",
+  ingredientDictionary: "/management/dictionaries/ingredients/",
+  preferences: "/preferences/",
+};
+const libraryPaths = {
+  "/": [false, true],
+  "/recipes/": [],
+  "/drafts/": [true],
+  "/templates/": [false, false, "templates"],
+  "/search/": [false, false, "all"],
+};
+function screenPath({ name, args }) {
+  const [id, start, mode] = args;
+  if (name === "library") {
+    if (start) return "/";
+    if (id) return "/drafts/";
+    if (mode === "all") return "/search/";
+    return ["templates", "templateSearch"].includes(mode)
+      ? "/templates/"
+      : "/recipes/";
+  }
+  if (name === "read") return "/recipes/" + id + "/";
+  if (name === "edit" || name === "templates") {
+    const base = name === "edit" ? "/recipes/" : "/templates/";
+    return base + (id ? id + "/edit/" : "new/");
+  }
+  return screenPaths[name];
+}
+function routeFor(path) {
+  if (Object.hasOwn(libraryPaths, path))
+    return { name: "library", args: libraryPaths[path] };
+  for (const [name, url] of Object.entries(screenPaths))
+    if (path === url) return { name, args: [] };
+  const match = path.match(
+    /^\/(recipes|templates)\/(new|[1-9]\d{0,14})(\/edit)?\/$/,
+  );
+  if (match) {
+    const [, type, key, editing] = match;
+    const name =
+      type === "templates"
+        ? "templates"
+        : editing || key === "new"
+          ? "edit"
+          : "read";
+    return { name, args: key === "new" ? [] : [Number(key)] };
+  }
+  return { name: "library", args: [false, true] };
+}
+function canOpen({ name, args }) {
+  if (name === "management")
+    return state.staff && (state.manager || state.manageLanguages);
+  if (name === "languages") return state.staff && state.manageLanguages;
+  if (["accounts", "dictionary", "ingredientDictionary"].includes(name))
+    return state.staff && state.manager;
+  const [id, , mode] = args;
+  if (name === "library")
+    return (
+      state.staff || (!id && !["templates", "templateSearch"].includes(mode))
+    );
+  if (name === "templates")
+    return (
+      state.staff &&
+      (!id || state.formats.some((f) => f.id === id && f.current))
+    );
+  if (name === "edit") return state.staff && (!id || !!find(id));
+  if (name === "read") return !!find(id);
+  return name === "preferences";
+}
+function replacePage() {
+  history.replaceState(page, "", screenPath(page));
+}
+function restoreScreen(entry) {
+  const path = location.pathname;
+  const sameUser = entry?.uid === state.uid;
+  const matches =
+    sameUser &&
+    entry &&
+    Object.hasOwn(routes, entry.name) &&
+    Array.isArray(entry.args) &&
+    screenPath(entry) === path;
+  const next = matches ? entry : routeFor(path);
+  page = canOpen(next) ? next : { name: "library", args: [] };
+  page.index = Number.isInteger(entry?.index) ? entry.index : 0;
+  page.uid = state.uid;
+  replacePage();
+  markNavigation();
+  replaying = true;
+  try {
+    return routes[page.name](...page.args);
+  } finally {
+    replaying = false;
+  }
+}
+async function startApp() {
+  state = await post("load");
+  restoreTimers(state);
+  renderNavigation();
+  initialLoad = true;
+  try {
+    await restoreScreen(history.state);
+  } finally {
+    initialLoad = false;
+  }
+}
+let initialLoad = false;
 let page = null,
   replaying = false,
   returning = false;
@@ -304,8 +415,8 @@ async function navigate(name, ...args) {
     page?.name === name && JSON.stringify(page.args) === JSON.stringify(args);
   if (!same) {
     const index = page ? page.index + 1 : 0;
-    page = { name, args, index };
-    history[index ? "pushState" : "replaceState"](page, "");
+    page = { name, args, index, uid: state?.uid };
+    history[index ? "pushState" : "replaceState"](page, "", screenPath(page));
   }
 
   markNavigation();
@@ -319,36 +430,13 @@ window.addEventListener("popstate", async (e) => {
   const next = e.state;
   if (!page || !next || !Object.hasOwn(routes, next.name)) return;
   if (!state) return;
-  if ((next.name === "edit" || next.name === "templates") && !state.staff)
-    return;
-  if (
-    ["accounts", "dictionary", "ingredientDictionary"].includes(next.name) &&
-    !state.manager
-  )
-    return;
   const previous = page;
-  if (
-    (next.name === "read" || next.name === "edit") &&
-    next.args[0] &&
-    !find(next.args[0])
-  ) {
-    next.name = "library";
-    next.args = [false, false];
-    history.replaceState(next, "");
-  }
   if (!(await leave())) {
     returning = true;
     history.go(previous.index - next.index);
     return;
   }
-  page = next;
-  markNavigation();
-  replaying = true;
-  try {
-    routes[next.name](...next.args);
-  } finally {
-    replaying = false;
-  }
+  await restoreScreen(next);
 });
 async function ask(message) {
   return (await askChoice(message)) === "yes";
@@ -426,14 +514,20 @@ function managementLinks(dropdown = false) {
       "</div></div>"
     : "<section><h2>" +
       translate("Dictionaries") +
-      "</h2>" +
+      "</h2><div class=row>" +
       links +
-      "</section>";
+      "</div></section>";
+  const general =
+    (state.manager ? btn(translate("Accounts"), "accounts()") : "") +
+    (state.manageLanguages ? btn(translate("Languages"), "languages()") : "");
   return (
-    (state.manager
-      ? btn(translate("Accounts"), "accounts()") + dictionaries
-      : "") +
-    (state.manageLanguages ? btn(translate("Languages"), "languages()") : "")
+    (dropdown
+      ? general
+      : "<section><h2>" +
+        translate("General") +
+        "</h2><div class=row>" +
+        general +
+        "</div></section>") + (state.manager ? dictionaries : "")
   );
 }
 function markNavigation() {
@@ -711,15 +805,19 @@ async function library(
     delete page.filters;
     delete page.advanced;
     delete page.mine;
-    history.replaceState(page, "");
+    replacePage();
   }
-  const requested = page;
-  await languageSave;
-  const loaded = await post("load");
-  if (requested !== page) return;
-  state = loaded;
-  restoreTimers(state);
-  renderNavigation();
+  if (!initialLoad) {
+    const requested = page;
+    await languageSave;
+    const loaded = await post("load");
+    if (requested !== page) return;
+    state = loaded;
+    page.uid = state.uid;
+    replacePage();
+    restoreTimers(state);
+    renderNavigation();
+  }
   if (mode !== "all") el("headerQuery").value = "";
   if (start) {
     const recent = state.rows.filter((x) => !x.draft).slice(0, 6);
@@ -837,7 +935,7 @@ async function library(
   el("advanced").ontoggle = () => {
     if (page !== thisPage) return;
     page.advanced = el("advanced").open;
-    history.replaceState(page, "");
+    replacePage();
   };
   app.oninput = () => {
     page.filters = {
@@ -846,7 +944,7 @@ async function library(
     };
     page.advanced = el("advanced").open;
     page.mine = el("mine")?.checked;
-    history.replaceState(page, "");
+    replacePage();
     search();
   };
   search();
@@ -989,11 +1087,16 @@ async function templates(id = "") {
   );
 }
 async function management() {
-  if (!(await navigate("management"))) return;
+  if (
+    !state.staff ||
+    !(state.manager || state.manageLanguages) ||
+    !(await navigate("management"))
+  )
+    return;
   app.innerHTML =
     "<h1>" +
     translate("Management") +
-    "</h1><div class=grid>" +
+    "</h1><div class=managementLinks>" +
     managementLinks() +
     "</div>" +
     (state.canReset
@@ -1510,6 +1613,10 @@ async function openTemplate(id) {
     return;
   }
   const f = state.formats.find((x) => x.id == id);
+  if (page?.name === "templates") {
+    page.args = [f?.id || ""];
+    replacePage();
+  }
   el("templateChoice").value = id;
   el("templateEditor").innerHTML =
     input("name", translate("Template name"), f?.name) +
@@ -3013,7 +3120,7 @@ async function save(publish) {
       state.rows.unshift(current);
     if (page?.name === "edit") {
       page.args = [current.id];
-      history.replaceState(page, "");
+      replacePage();
     }
     savedCover = cover;
     el("status").textContent = dirty ? "" : translate("Saved");
@@ -3427,7 +3534,7 @@ async function read(id) {
   if (page.portions) el("portions").value = page.portions;
   el("options").oninput = () => {
     page.portions = val("portions");
-    history.replaceState(page, "");
+    replacePage();
     update();
   };
   update();
@@ -3473,14 +3580,14 @@ function guide(i) {
   const g = el("guided");
   if (i < 0 || !plan.frames.length || plan.issues.length) {
     delete page.frame;
-    history.replaceState(page, "");
+    replacePage();
     g.hidden = true;
     el("layout").hidden = false;
     return;
   }
   step = Math.min(i, plan.frames.length - 1);
   page.frame = step;
-  history.replaceState(page, "");
+  replacePage();
   g.hidden = false;
   el("layout").hidden = true;
   g.innerHTML =
@@ -3871,4 +3978,4 @@ async function restore(i) {
   drawSections(historyData[i]);
   el("title").dispatchEvent(new Event("input", { bubbles: true }));
 }
-landing();
+startApp();

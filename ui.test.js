@@ -8,7 +8,7 @@ const appearance = readFileSync("base.html", "utf8")
 const source =
   appearance +
   "\n" +
-  readFileSync("client.js", "utf8").replace(/landing\(\);\s*$/, "");
+  readFileSync("client.js", "utf8").replace(/startApp\(\);\s*$/, "");
 const waitFor = async (condition) => {
   for (let i = 0; i < 100; i++) {
     if (condition()) return;
@@ -72,7 +72,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -547,4 +547,88 @@ test("Ingredient rows use the quantity for pasted and edited units", (t) => {
   unit.value = "cups";
   unit.onchange();
   assert.equal(unit.value, "cup");
+});
+
+test("Management groups compact controls and reloads the Preferences path", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.uid = 5;
+  w.fixture.manageLanguages = true;
+  await w.api.management();
+  assert.equal(w.location.pathname, "/management/");
+  assert.deepEqual(
+    Array.from(d.querySelectorAll(".managementLinks .row"), (row) =>
+      Array.from(
+        row.querySelectorAll("button"),
+        (button) => button.textContent,
+      ),
+    ),
+    [
+      ["Accounts", "Languages"],
+      ["Amounts", "Ingredients"],
+    ],
+  );
+  await w.api.preferences();
+  assert.equal(w.location.pathname, "/preferences/");
+  const length = w.history.length;
+  await w.api.startApp();
+  assert.ok(d.querySelector("#appearanceChoice"));
+  assert.equal(w.history.length, length);
+  w.history.back();
+  await waitFor(() => d.querySelector(".managementLinks"));
+  assert.equal(w.location.pathname, "/management/");
+});
+test("Direct routes use fresh permissions and recover from missing recipes", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.uid = 6;
+  w.fixture.rows = [
+    {
+      id: 7,
+      date: "2026-01-01",
+      data: { title: "Bread", base: 2, steps: "Mix" },
+    },
+  ];
+  for (const [path, selector] of [
+    ["/management/dictionaries/amounts/", "#term"],
+    ["/management/dictionaries/ingredients/", "#entryName"],
+    ["/templates/1/edit/", "#templateChoice"],
+    ["/recipes/7/", "#portions"],
+    ["/drafts/", "#mine"],
+  ]) {
+    w.history.replaceState(null, "", path);
+    await w.api.startApp();
+    assert.ok(d.querySelector(selector), path);
+    assert.equal(w.location.pathname, path);
+  }
+  w.fixture.staff = false;
+  for (const path of [
+    "/recipes/77/",
+    "/management/",
+    "/templates/",
+    "/drafts/",
+    "/recipes/7/edit/",
+  ]) {
+    w.history.replaceState(null, "", path);
+    await w.api.startApp();
+    assert.equal(w.location.pathname, "/recipes/");
+    assert.ok(d.querySelector("#query"));
+  }
+});
+test("Search survives a reload in the same history entry without leaking into links", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.uid = 4;
+  await w.api.library(false, false, "all", "lemon");
+  d.querySelector("#category").value = "Dessert";
+  d.querySelector("#app").oninput();
+  assert.equal(w.location.pathname, "/search/");
+  assert.equal(w.location.search, "");
+  await w.api.startApp();
+  assert.equal(d.querySelector("#headerQuery").value, "lemon");
+  assert.equal(d.querySelector("#category").value, "Dessert");
+  w.fixture.uid = 9;
+  await w.api.startApp();
+  assert.equal(d.querySelector("#headerQuery").value, "");
+  assert.equal(d.querySelector("#category").value, "");
 });

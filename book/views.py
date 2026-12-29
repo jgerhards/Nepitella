@@ -23,7 +23,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import path
+from django.urls import path, re_path
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image
@@ -86,7 +86,8 @@ def signin(r):
             cache.delete(key)
             login(r, user)
             r.session["verified"] = bool(pref.secret)
-            return redirect("/")
+            target = r.GET.get("next", "")
+            return redirect(target if re.fullmatch(PAGE_PATH, target) else "/")
         cache.set(key, cache.get(key, 0) + 1, 300)
         context["error"] = "Sign-in failed"
     return render(r, "login.html", context)
@@ -632,7 +633,16 @@ def logo(request, vector=False):
     )
 
 
+# Only known screens can serve the app shell or be login destinations.
+PAGE_PATH = (
+    r"/(?:preferences|search|drafts|recipes|templates"
+    r"|management(?:/(?:accounts|languages|dictionaries/(?:amounts|ingredients)))?"
+    r"|recipes/(?:new|[1-9][0-9]{0,14}(?:/edit)?)"
+    r"|templates/(?:new|[1-9][0-9]{0,14}/edit))/"
+)
+
 urlpatterns = [
+    re_path("^" + PAGE_PATH[1:] + "$", home),
     path("logo.svg", logo, {"vector": True}),
     path("flower.png", logo),
     path("", home),
