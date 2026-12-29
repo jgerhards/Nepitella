@@ -33,3 +33,5 @@ Header search uses the account-scoped load endpoint. The same server-side visibi
 ## Dictionary semantics
 
 Use immutable sequence IDs for addition order and locale-aware browser collation for names. Sort a copy for display so dictionary matching keeps a stable order. Literal amount terms and their optional plurals share a case-insensitive namespace. The PostgreSQL transaction serializes dictionary writes to prevent simultaneous singular/plural collisions. Look up both forms before checking allocations and choose the displayed form after rounding or totaling. Never interpret a pattern as a display form. The translatable flag is independent of pluralization. Migration 0006 combines known defaults and preserves existing recipe text.
+
+The Compose web listener uses a Gunicorn sync worker subclass. In LAN mode it validates the private binding and subnet, then rejects out-of-subnet peers before TLS. Container loopback is reserved for health checks. In local-only mode Docker restricts publication to host loopback. Keep the network private, prohibit forwarding and recheck the worker hook on Gunicorn upgrades.

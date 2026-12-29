@@ -27,3 +27,7 @@ Use [Apple’s Human Interface Guidelines](https://developer.apple.com/design/hu
 - Treat scheme and appearance as independent browser preferences. Apply both before the first paint on login and authenticated pages. Automatic follows the system while open. Keep the shared sprig and wordmark legible in every combination.
 - Prefer native web controls, meaningful names, visible keyboard focus and equivalent keyboard, pointer and touch paths. Aim for 44 by 44 CSS pixel touch targets, at least 4.5:1 text contrast and 3:1 for large text and essential control boundaries. Allow zoom and wrapping. Respect reduced motion, increased contrast and forced colors.
 - Exercise changes on narrow and wide layouts in both languages and both schemes, light and dark. Check Automatic with a live system change, keyboard navigation, long labels and content without images. Add automated regressions for affected interactions. Report any untested states.
+
+## Deployment privacy
+
+Keep real host addresses, network prefixes, device names, network configuration and access details out of Git, pull requests, issues, screenshots and logs. Use the ignored host .env for deployment values. Examples must use loopback or synthetic addresses. Preserve the private listener and socket peer controls. Test allowed and rejected clients after server or networking changes.
