@@ -95,7 +95,7 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 ## Finding content
 Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type and title. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
 
-Recipes and Templates each offer View all, Search and Create for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. Change the theme in Preferences. The choice applies immediately on this browser.
+Recipes and Templates each offer View all, Search and Create for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. In Preferences, choose Botanical or Alpine Blue under Color scheme. Appearance independently selects Light, Dark or Automatic. Automatic follows the system as it changes. Both choices apply immediately in this browser, including on the sign-in page. New browsers start with Botanical and Automatic.
 
 ### Search and visibility
 

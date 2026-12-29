@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Nepitella</title>
+  <g fill="none" stroke="#517b38" stroke-width="2.3" stroke-linecap="round">
+    <path d="M7 59Q36 44 49 9M24 47Q19 37 10 31M26 45Q45 40 56 44M40 27L39 16M43 22L54 19"/>
+  </g>
+  <path fill="#638e3c" d="M24 46C9 48 7 37 4 29Q23 30 24 46M30 41Q40 24 59 34Q48 45 30 41"/>
+  <path fill="#86ac49" d="M31 39Q14 31 21 13Q36 20 31 39M27 46Q39 39 52 51Q36 55 27 46"/>
+  <path fill="none" stroke="#41672f" stroke-linecap="round" stroke-width="1.25" d="M23 45L10 34M30 38L23 21M32 40L51 34M28 46L45 49"/>
+  <defs>
+    <g id="bloom">
+      <path fill="#3262da" stroke="#a2bcff" stroke-width=".6" d="M0-3C-6-10-10 0-5 1C-11 5-1 10 0 5C3 11 11 4 5 1C11-2 5-10 2-5C4-10-4-10 0-3Z"/>
+      <circle r="2" fill="#e1edff"/>
+      <circle r="1" fill="#efb845"/>
+    </g>
+  </defs>
+  <use href="#bloom" transform="translate(49 10) rotate(18)"/>
+  <use href="#bloom" transform="translate(37 17) scale(.8)"/>
+  <use href="#bloom" transform="translate(54 21) rotate(32) scale(.76)"/>
+  <use href="#bloom" transform="translate(43 26) scale(.64)"/>
+</svg>

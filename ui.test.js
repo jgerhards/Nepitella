@@ -2,10 +2,13 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { JSDOM } = require("jsdom");
-const source = readFileSync("client.js", "utf8").replace(
-  /landing\(\);\s*$/,
-  "",
-);
+const appearance = readFileSync("base.html", "utf8")
+  .split("<script>")[1]
+  .split("</script>")[0];
+const source =
+  appearance +
+  "\n" +
+  readFileSync("client.js", "utf8").replace(/landing\(\);\s*$/, "");
 const waitFor = async (condition) => {
   for (let i = 0; i < 100; i++) {
     if (condition()) return;
@@ -24,6 +27,9 @@ function editor(t) {
   );
   t.after(() => dom.window.close());
   const w = dom.window;
+  w.system = new w.EventTarget();
+  w.matchMedia = (query) =>
+    query.includes("prefers-color-scheme") ? w.system : { matches: false };
   w.translate = (text) => text;
   w.HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
@@ -314,11 +320,35 @@ test("Theme changes persist in Preferences and preserve other form edits", async
   assert.equal(d.querySelector("#themeButton"), null);
   await w.api.preferences();
   d.querySelector("#offset").value = "12";
-  const choice = d.querySelector("#themeChoice");
+  const choice = d.querySelector("#appearanceChoice");
+  const scheme = d.querySelector("#schemeChoice");
+  assert.equal(choice.value, "auto");
+  assert.equal(scheme.value, "botanical");
+  assert.equal(
+    d.querySelector("#nav [aria-current]").textContent,
+    "Preferences",
+  );
+  scheme.value = "alpine";
+  scheme.onchange();
+  assert.ok(d.body.classList.contains("alpine"));
+  assert.equal(w.localStorage.scheme, "alpine");
+  w.system.matches = true;
+  w.system.dispatchEvent(new w.Event("change"));
+  assert.ok(d.body.classList.contains("dark"));
   choice.value = "dark";
   choice.onchange();
   assert.ok(d.body.classList.contains("dark"));
   assert.equal(w.localStorage.theme, "dark");
+  w.system.matches = false;
+  w.system.dispatchEvent(new w.Event("change"));
+  assert.ok(d.body.classList.contains("dark"));
+  scheme.value = "botanical";
+  scheme.onchange();
+  assert.ok(!d.body.classList.contains("alpine"));
+  assert.equal(choice.value, "dark");
+  choice.value = "light";
+  choice.onchange();
+  assert.ok(!d.body.classList.contains("dark"));
   assert.equal(d.querySelector("#offset").value, "12");
 });
 
@@ -332,7 +362,7 @@ test("Only Preferences controls visibility and list creation is scoped", async (
   await w.api.library(false, false, "templates");
   assert.match(d.querySelector("#app").textContent, /New template/);
   await w.api.preferences();
-  assert.equal(d.querySelectorAll(".prefRow select").length, 2);
+  assert.equal(d.querySelectorAll(".prefRow select").length, 3);
   const calls = [];
   w.request = async (action, fields) => {
     calls.push([action, fields.setting, fields.enabled]);
@@ -378,12 +408,28 @@ test("Filled buttons keep white text in both themes, including dialog confirmati
       "</style><button class=active></button><dialog open><div class=row><button></button><button class=primary></button></div></dialog>",
   );
   const w = dom.window;
-  for (const theme of ["", "dark"]) {
+  for (const theme of ["", "dark", "alpine", "alpine dark"]) {
     w.document.body.className = theme;
     for (const button of w.document.querySelectorAll(".active,.primary")) {
       const style = w.getComputedStyle(button);
       assert.equal(style.color, "rgb(255, 255, 255)");
-      assert.equal(style.backgroundColor, "rgb(41, 76, 51)");
+      const color = w
+        .getComputedStyle(w.document.body)
+        .getPropertyValue("--action")
+        .trim();
+      assert.match(color, /^#[0-9a-f]{6}$/i);
+      const luminance = color
+        .slice(1)
+        .match(/../g)
+        .reduce((sum, hex, i) => {
+          const v = parseInt(hex, 16) / 255;
+          return (
+            sum +
+            [0.2126, 0.7152, 0.0722][i] *
+              (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+          );
+        }, 0);
+      assert.ok(1.05 / (luminance + 0.05) >= 4.5);
     }
   }
   w.close();
@@ -407,4 +453,19 @@ test("Management precedes Recipes only for authorized maintainers", async (t) =>
     assert.equal(menus[0], visible ? "manageChoices" : "recipesChoices");
     assert.equal(menus.indexOf("recipesChoices"), visible ? 1 : 0);
   }
+});
+
+test("Stored appearance loads before navigation and follows browser changes", (t) => {
+  const w = editor(t);
+  w.localStorage.theme = "dark";
+  w.localStorage.scheme = "alpine";
+  w.dispatchEvent(new w.Event("storage"));
+  assert.ok(w.document.body.matches(".dark.alpine"));
+  w.localStorage.theme = "invalid";
+  w.localStorage.scheme = "unknown";
+  w.dispatchEvent(new w.Event("storage"));
+  assert.ok(!w.document.body.matches(".dark,.alpine"));
+  w.system.matches = true;
+  w.system.dispatchEvent(new w.Event("change"));
+  assert.ok(w.document.body.matches(".dark"));
 });
