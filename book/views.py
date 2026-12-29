@@ -19,7 +19,7 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -353,11 +353,32 @@ def api(r):
     if action == "amount_term":
         if not manager:
             raise PermissionDenied
-        if "id" in r.POST:
-            get_object_or_404(AmountTerm, pk=r.POST["id"]).delete()
+        # Serialize writes across the shared singular/plural namespace.
+        with connection.cursor() as cursor:
+            cursor.execute("LOCK TABLE book_amountterm IN SHARE ROW EXCLUSIVE MODE")
+        key = r.POST.get("id", "")
+        if key and not re.fullmatch(r"[1-9][0-9]{0,17}", key):
+            return HttpResponse("Invalid amount term.", status=400)
+        row = get_object_or_404(AmountTerm, pk=key) if key else AmountTerm()
+        if key and "term" not in r.POST:
+            row.delete()
         else:
             term = r.POST.get("term", "").strip()
+            plural = r.POST.get("plural", "").strip()
             pattern = r.POST.get("pattern") == "yes"
+            translatable = r.POST.get("translatable") == "yes"
+            if plural and (
+                len(plural) > 60
+                or plural.casefold() == term.casefold()
+                or not re.fullmatch(r"[^\W\d_]+(?:[ -][^\W\d_]+)*\.?", plural)
+            ):
+                return HttpResponse(
+                    "Enter a distinct plural or leave it blank.", status=400
+                )
+            if pattern and (plural or translatable):
+                return HttpResponse(
+                    "Patterns cannot have plurals or translations.", status=400
+                )
             # Limit regex complexity before patterns reach any browser.
             parts = term.split("|") if pattern else [term]
             if (
@@ -375,9 +396,22 @@ def api(r):
                 )
             ):
                 return HttpResponse("Enter a valid unit or simple pattern.", status=400)
-            if AmountTerm.objects.filter(term__iexact=term).exists():
+            labels = {v.casefold() for v in (term, plural) if v}
+            if any(
+                label.casefold() in labels
+                for pair in AmountTerm.objects.exclude(pk=row.pk).values_list(
+                    "term", "plural"
+                )
+                for label in pair
+            ):
                 return HttpResponse("This term already exists.", status=409)
-            AmountTerm.objects.get_or_create(term=term, defaults={"pattern": pattern})
+            row.term, row.plural, row.pattern, row.translatable = (
+                term,
+                plural,
+                pattern,
+                translatable,
+            )
+            row.save()
         return JsonResponse(
             {"terms": list(AmountTerm.objects.order_by("term").values())}
         )

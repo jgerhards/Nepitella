@@ -151,6 +151,11 @@ article:hover{border-color:var(--leaf)}
 label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:center;gap:12px}
 .prefRow select{width:100%;min-width:0;justify-self:end;margin-inline:0}
 .visibilityPrefs{display:grid;gap:4px;padding-block:12px;border-block:1px solid var(--line)}
+.termEditor{display:grid;gap:12px}
+#dictionaryRows>.row{padding-block:10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere;gap:8px}
+#dictionaryRows strong{margin-right:auto;min-width:0}
+#dictionaryRows>.row:last-child{border:0}
+@media(max-width:530px){section:has(#dictionaryRows) .prefRow{grid-template-columns:1fr;gap:4px}}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");

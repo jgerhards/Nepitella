@@ -222,3 +222,44 @@ class ControlTests(TestCase):
         response = client.get("/logo.svg", secure=True)
         self.assertEqual(response["Content-Type"], "image/svg+xml")
         self.assertIn(b"<svg ", b"".join(response.streaming_content))
+
+    def test_amount_forms_and_defaults(self):
+        cup = AmountTerm.objects.get(term="cup")
+        self.assertEqual(cup.plural, "cups")
+        self.assertTrue(cup.translatable)
+        self.assertFalse(AmountTerm.objects.filter(term="cups").exists())
+        self.assertEqual(AmountTerm.objects.get(term="Packung").plural, "Packungen")
+        self.assertFalse(AmountTerm.objects.get(term="g").translatable)
+        self.assertEqual(AmountTerm.objects.get(term="g").plural, "")
+        self.assertEqual(self.api("amount_term", term="CUPS").status_code, 409)
+        self.assertEqual(
+            self.api("amount_term", term="scoop", plural="Cup").status_code, 409
+        )
+        for plural in ("scoop", "a" * 61, "<script>", "spoons?"):
+            self.assertEqual(
+                self.api("amount_term", term="scoop", plural=plural).status_code, 400
+            )
+        self.assertEqual(
+            self.api(
+                "amount_term", term="scoops?", pattern="yes", plural="scoops"
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.api(
+                "amount_term", term="scoop", plural="scoops", translatable="yes"
+            ).status_code,
+            200,
+        )
+        row = AmountTerm.objects.get(term="scoop")
+        self.assertTrue(row.translatable)
+        self.assertEqual(
+            self.api("amount_term", id=row.id, term="scoop", plural="CUPS").status_code,
+            409,
+        )
+        self.assertEqual(
+            self.api("amount_term", id=row.id, term="scoop", plural="").status_code, 200
+        )
+        row.refresh_from_db()
+        self.assertFalse(row.translatable)
+        self.assertEqual(row.plural, "")
