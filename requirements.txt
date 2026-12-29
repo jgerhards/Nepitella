@@ -1,7 +1,7 @@
 asgiref==3.14.0
 cffi==2.1.1
 cryptography==51.0.1
-Django==5.2.20
+Django==6.1.4
 django-otp==1.8.1
 gunicorn==27.0.1
 jsonpatch==1.49
