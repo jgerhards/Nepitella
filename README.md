@@ -68,3 +68,9 @@ For the demo, configure COMPOSE_PROFILES=demo together with NEPITELLA_DEMO_RESET
 
 ## Checks
 See AGENTS.md for required regression tests. GitHub Actions runs on PRs, weekly and on demand. The workflow checks corresponding test-file changes, lints, dependency advisories, deployment settings, database migrations, Django tests, calculations and DOM interactions. Review test quality in each PR. Configure repository rules on main to require all three jobs if server-side merge enforcement is desired.
+
+
+## Finding content
+Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type and title. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
+
+Recipes and Templates each offer View all, Search and Create for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. Change the theme in Preferences. The choice applies immediately on this browser.
