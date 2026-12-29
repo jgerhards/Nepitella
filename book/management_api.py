@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 
+from . import backup_reset
 from .models import (
     AmountTerm,
     Format,
@@ -100,6 +101,22 @@ def reset_demo(request):
     if request.POST.get("confirmation") != "reset":
         return HttpResponse("Type reset to confirm.", status=400)
 
+    try:
+        channel = backup_reset.prepare(backup_reset.SOCKET)
+    except OSError:
+        return HttpResponse(
+            "Backup service unavailable or busy. Nothing was reset.", status=409
+        )
+    try:
+        result = clear_demo(request)
+        transaction.on_commit(lambda: backup_reset.finish(channel, result))
+        return result
+    except Exception:
+        channel.close()
+        raise
+
+
+def clear_demo(request):
     # Snapshot only application uploads. The TLS key shares the media volume.
     files = []
     for folder in ("photos", "inline"):

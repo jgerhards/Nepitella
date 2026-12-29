@@ -1,13 +1,27 @@
+import fcntl
 import tempfile
 from pathlib import Path
+from threading import Thread
+from unittest.mock import patch
 
 from django.test import Client, TestCase, override_settings
 
+from . import backup_reset
 from .models import AmountTerm, Format, Ingredient, Language, Preferences, Recipe, User
 
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
 class ControlTests(TestCase):
+    def backup_service(self, root):
+        socket_path = root / "worker.sock"
+        server = backup_reset.ResetServer(socket_path, root)
+        thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        self.enterContext(patch.object(backup_reset, "SOCKET", str(socket_path)))
+
     def setUp(self):
         self.admin = User.objects.create_user(
             "admin", pk=1, is_staff=True, is_superuser=True
@@ -84,6 +98,14 @@ class ControlTests(TestCase):
             400,
         )
         with tempfile.TemporaryDirectory() as tmp, override_settings(MEDIA_ROOT=tmp):
+            root = Path(tmp)
+            self.backup_service(root)
+            archive = root / "20261229T031200Z.enc"
+            archive.touch()
+            unrelated = root / "other.enc"
+            unrelated.touch()
+            link = root / "20261228T031200Z.enc"
+            link.symlink_to(unrelated)
             inline = Path(tmp) / "inline"
             inline.mkdir()
             image = inline / "test.jpg"
@@ -103,8 +125,13 @@ class ControlTests(TestCase):
                     self.assertEqual(result.status_code, 400)
                     self.assertEqual(Recipe.objects.count(), 2)
                     self.assertTrue(image.exists())
+                    self.assertTrue(archive.exists())
             self.assertEqual(result.status_code, 200)
             self.assertFalse(image.exists())
+            self.assertFalse(archive.exists())
+            self.assertTrue(unrelated.exists())
+            self.assertTrue(link.is_symlink())
+            self.assertTrue((root / "lock").exists())
             self.assertTrue(key.exists())
             self.assertEqual(
                 self.api(
@@ -128,3 +155,28 @@ class ControlTests(TestCase):
             self.api("demo_reset", stage="second", token=token).status_code, 400
         )
         self.assertEqual(User.objects.count(), 2)
+
+    @override_settings(DEMO_RESET=True)
+    def test_backup_busy_aborts_reset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.backup_service(root)
+            archive = root / "20261229T031200Z.enc"
+            archive.touch()
+            with (root / "lock").open("w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                first = self.api("demo_reset", stage="first").json()["token"]
+                second = self.api("demo_reset", stage="second", token=first).json()[
+                    "token"
+                ]
+                self.assertEqual(
+                    self.api(
+                        "demo_reset", stage="finish", token=second, confirmation="reset"
+                    ).status_code,
+                    409,
+                )
+            self.assertEqual(User.objects.count(), 2)
+            with backup_reset.prepare(backup_reset.SOCKET):
+                pass
+            with backup_reset.prepare(backup_reset.SOCKET):
+                self.assertTrue(archive.exists())
