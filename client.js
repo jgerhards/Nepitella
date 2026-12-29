@@ -195,7 +195,6 @@ let state,
   saving = false,
   autosave,
   step = 0,
-  reviewing = false,
   lock;
 async function post(action, fields = {}) {
   const form = new FormData();
@@ -453,6 +452,27 @@ function renderNavigation() {
     const panel = el(key + "Choices");
     for (const [title, action] of actions) {
       const button = document.createElement("button");
+      if (title === "Search") {
+        const form = document.createElement("form"),
+          field = document.createElement("input");
+        form.className = "menuSearch";
+        form.setAttribute("role", "search");
+        field.type = "search";
+        field.enterKeyHint = "search";
+        field.placeholder = translate("Search " + key);
+        field.setAttribute("aria-label", field.placeholder);
+        button.type = "submit";
+        button.setAttribute("aria-label", field.placeholder);
+        button.innerHTML = el("globalSearch").querySelector("button").innerHTML;
+        form.append(field, button);
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          closeMenus();
+          action(field.value.trim());
+        };
+        panel.append(form);
+        continue;
+      }
       button.textContent = translate(title);
       button.onclick = action;
       panel.append(button);
@@ -464,19 +484,19 @@ function renderNavigation() {
   const recipes = () => library();
   menu("recipes", "Recipes", recipes, [
     ["View all", recipes],
-    ["Search", () => library(false, false, "search")],
+    ["Search", (term) => library(false, false, "search", term)],
     ...(state.staff ? [["Create", () => edit()]] : []),
   ]);
   if (state.staff) {
     const drafts = () => library(true);
     menu("drafts", "Drafts", drafts, [
       ["View all", drafts],
-      ["Search", () => library(true, false, "search")],
+      ["Search", (term) => library(true, false, "search", term)],
     ]);
     const formats = () => library(false, false, "templates");
     menu("templates", "Templates", formats, [
       ["View all", formats],
-      ["Search", () => library(false, false, "templateSearch")],
+      ["Search", (term) => library(false, false, "templateSearch", term)],
       ["Create", () => templates()],
     ]);
     if (state.manager || state.manageLanguages)
@@ -610,6 +630,7 @@ function bindHeaderMenu(menu, view) {
       button &&
       button !== toggle &&
       button !== trigger &&
+      !button.closest(".menuSearch") &&
       !button.matches(".dictBack")
     )
       show(false);
@@ -639,7 +660,11 @@ function bindHeaderMenu(menu, view) {
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".manageMenu")) closeMenus();
 });
-window.addEventListener("resize", () => closeMenus());
+let menuWidth = innerWidth;
+window.addEventListener("resize", () => {
+  if (innerWidth !== menuWidth) closeMenus();
+  menuWidth = innerWidth;
+});
 async function landing() {
   await library(false, true);
 }
@@ -658,10 +683,6 @@ async function library(
     history.replaceState(page, "");
   }
   const requested = page;
-  if (reviewing) {
-    await post("review", { show: "no" });
-    reviewing = false;
-  }
   await languageSave;
   const loaded = await post("load");
   if (requested !== page) return;
@@ -715,13 +736,14 @@ async function library(
         "</select></label>"
       : "";
   app.innerHTML =
-    (state.review && !global && !onlyTemplates
-      ? btn(translate("Show hidden recipes"), "hiddenRecipes()") +
-        "<div id=hiddenRows></div>"
-      : "") +
     '<div class=row><h1 style="margin-right:auto">' +
     translate(title) +
     "</h1>" +
+    (state.staff && !global && !drafts
+      ? onlyTemplates
+        ? btn(translate("+ New template"), "templates()", true)
+        : btn(translate("+ New recipe"), "edit()", true)
+      : "") +
     (global || onlyTemplates
       ? ""
       : btn(translate("Export results"), "download(results)")) +
@@ -1184,19 +1206,6 @@ async function accounts() {
       .join("") +
     btn(translate("Create account"), "account()", true) +
     "<div id=account></div></section>";
-}
-async function hiddenRecipes() {
-  if (
-    !(await ask(translate("Show hidden recipes? You might spoil a surprise.")))
-  )
-    return;
-  await post("review", { show: "yes" });
-  reviewing = true;
-  state = await post("load");
-  el("hiddenRows").innerHTML = state.rows
-    .filter((x) => x.private)
-    .map((x) => btn(x.data.title || translate("Draft"), "read(" + x.id + ")"))
-    .join("");
 }
 function account(id, readOnly = false) {
   const a = state.accounts.find((x) => x.id === id) || {};
@@ -2882,7 +2891,8 @@ async function save(publish) {
     }
     current = await post("save", changes);
     state.rows = state.rows.filter((x) => x.id !== current.id);
-    state.rows.unshift(current);
+    if (!(state.hideOwn && current.private && current.owner === state.uid))
+      state.rows.unshift(current);
     if (page?.name === "edit") {
       page.args = [current.id];
       history.replaceState(page, "");
@@ -3220,6 +3230,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
 async function read(id) {
   if (!(await navigate("read", id))) return;
   current = find(id);
+  if (!current) return library();
   step = 0;
   const d = current.data;
   app.innerHTML =
@@ -3511,18 +3522,34 @@ function renderPreferences(
     "<h1>" +
     translate("Preferences") +
     "</h1><section>" +
-    "<label>" +
+    "<label class=prefRow>" +
     translate("Interface language") +
     ' <select id="interfaceLanguage">' +
     languageOptions(state.language, true) +
     "</select></label><p></p>" +
-    "<label>" +
+    "<label class=prefRow>" +
     translate("Theme") +
     '<select id="themeChoice"><option value="light">' +
     translate("Light") +
     '</option><option value="dark">' +
     translate("Dark") +
-    "</option></select></label><p></p>" +
+    "</option></select></label>" +
+    (state.staff
+      ? "<div class=visibilityPrefs>" +
+        (state.review
+          ? check(
+              "showOthers",
+              translate("Show hidden recipes of other users"),
+              state.showOthers,
+            )
+          : "") +
+        check(
+          "hideOwn",
+          translate("Hide my own hidden recipes"),
+          state.hideOwn,
+        ) +
+        "</div>"
+      : "") +
     input(
       "offset",
       translate("Personal timer adjustment in seconds"),
@@ -3536,12 +3563,46 @@ function renderPreferences(
   el("themeChoice").value = document.body.classList.contains("dark")
     ? "dark"
     : "light";
+  for (const key of ["showOthers", "hideOwn"]) {
+    if (!el(key)) continue;
+    el(key).disabled = !!pendingVisibility;
+    el(key).onchange = () => {
+      pendingVisibility = changeVisibility(key);
+    };
+  }
   el("themeChoice").onchange = () => {
     localStorage.theme = val("themeChoice");
     document.body.classList.toggle("dark", localStorage.theme === "dark");
     feedback("Changes saved");
   };
   el("interfaceLanguage").onchange = (e) => changeLanguage(e.target.value);
+}
+let pendingVisibility;
+async function changeVisibility(setting) {
+  const keys = ["showOthers", "hideOwn"];
+  for (const key of keys) if (el(key)) el(key).disabled = true;
+  try {
+    const loaded = await post("visibility", { setting, enabled: yes(setting) });
+    for (const key of [...keys, "rows", "review"]) state[key] = loaded[key];
+    current = null;
+    results = [];
+    historyData = null;
+    el("headerQuery").value = "";
+    document.querySelectorAll(".menuSearch input").forEach((field) => {
+      field.value = "";
+    });
+    restoreTimers(loaded);
+    feedback("Changes saved");
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    pendingVisibility = null;
+    for (const key of keys)
+      if (el(key)) {
+        el(key).disabled = false;
+        el(key).checked = !!state[key];
+      }
+  }
 }
 let languageSave = Promise.resolve();
 function applyLanguage(language) {
@@ -3579,6 +3640,7 @@ function preferencesChanged() {
   );
 }
 async function leavePreferences() {
+  if (pendingVisibility) await pendingVisibility;
   if (pendingPreferences && !(await pendingPreferences)) return false;
   if (!preferencesChanged()) return true;
   const choice = await askChoice(

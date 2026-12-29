@@ -44,3 +44,4 @@
 - [x] Open Dictionaries to the side and support tapping into and back out of the submenu on phones.
 - [x] Use single-button, touch and keyboard accessible section menus. Keep Drafts limited to View all and Search.
 - [x] Move the theme into Preferences and add header search with grouped results and advanced filters.
+- [x] Add menu search fields, creation on recipe and template lists, aligned Preferences selectors and independent session visibility controls.

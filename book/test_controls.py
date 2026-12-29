@@ -180,3 +180,37 @@ class ControlTests(TestCase):
                 pass
             with backup_reset.prepare(backup_reset.SOCKET):
                 self.assertTrue(archive.exists())
+
+    def test_session_visibility(self):
+        own = Recipe.objects.create(owner=self.admin, private=True)
+        other = Recipe.objects.create(owner=self.other, private=True, draft=False)
+        shared = Recipe.objects.create(owner=self.admin)
+
+        def visible(action="load", **params):
+            return {x["id"] for x in self.api(action, **params).json()["rows"]}
+
+        self.assertEqual(visible(), {own.pk, shared.pk})
+        self.assertEqual(
+            visible("visibility", setting="showOthers", enabled="yes"),
+            {own.pk, other.pk, shared.pk},
+        )
+        self.assertIs(self.client.session["review"], True)
+        self.assertEqual(
+            visible("visibility", setting="hideOwn", enabled="yes"),
+            {other.pk, shared.pk},
+        )
+        self.assertEqual(self.api("history", id=own.pk).status_code, 404)
+        self.assertEqual(
+            visible("visibility", setting="showOthers", enabled="no"), {shared.pk}
+        )
+        self.assertEqual(visible(), {shared.pk})
+        self.api("logout")
+        self.verify(self.admin)
+        self.assertEqual(visible(), {own.pk, shared.pk})
+        self.verify(self.other)
+        self.assertEqual(
+            self.api("visibility", setting="showOthers", enabled="yes").status_code, 403
+        )
+        self.assertEqual(
+            visible("visibility", setting="hideOwn", enabled="yes"), {shared.pk}
+        )

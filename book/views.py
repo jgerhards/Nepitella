@@ -92,13 +92,16 @@ def signin(r):
     return render(r, "login.html", context)
 
 
-def accessible(user, pref, review=False):
+def accessible(request, pref):
+    user = request.user
     rows = Recipe.objects.all()
     if user.is_staff and not pref.secret:
         raise PermissionDenied
     if not user.is_staff:
         return rows.filter(draft=False, private=False)
-    if review and (pref.review or user.is_superuser):
+    if request.session.get("hide_own"):
+        rows = rows.exclude(private=True, owner=user)
+    if (pref.review or user.is_superuser) and request.session.get("review") is True:
         return rows
     return rows.filter(Q(private=False) | Q(owner=user))
 
@@ -131,9 +134,7 @@ def home(r):
 @never_cache
 def photo(r, pk):
     pref, _ = Preferences.objects.get_or_create(user=r.user)
-    row = get_object_or_404(
-        accessible(r.user, pref, r.session.get("review", 0) > time.time()), pk=pk
-    )
+    row = get_object_or_404(accessible(r, pref), pk=pk)
     if r.user.is_staff and not r.session.get("verified"):
         raise PermissionDenied
     if not row.image:
@@ -161,7 +162,7 @@ def inline_photo(r, token):
     marker = f"![photo]({token})"
     if not r.user.is_staff or str(token) not in r.session.get("uploads", []):
         pref, _ = Preferences.objects.get_or_create(user=r.user)
-        rows = accessible(r.user, pref, r.session.get("review", 0) > time.time())
+        rows = accessible(r, pref)
         if not any(
             marker in value
             for row in rows.filter(data__icontains=str(token))
@@ -270,12 +271,27 @@ def api(r):
     manage_languages = user.is_superuser or (user.is_staff and pref.manage_languages)
     manager = user.is_superuser or (user.is_staff and pref.manager)
     review = user.is_superuser or (user.is_staff and pref.review)
-    rows = accessible(user, pref, r.session.get("review", 0) > time.time())
+    if action == "visibility":
+        setting = r.POST.get("setting")
+        if not user.is_staff or setting not in ("hideOwn", "showOthers"):
+            raise PermissionDenied
+        if r.POST.get("enabled") not in ("yes", "no"):
+            return HttpResponse("Invalid visibility preference.", status=400)
+        enabled = r.POST["enabled"] == "yes"
+        if setting == "showOthers":
+            if not review:
+                raise PermissionDenied
+            r.session["review"] = enabled
+        else:
+            r.session["hide_own"] = enabled
+        # A previous editor session must not bypass private photo visibility.
+        r.session.pop("uploads", None)
+    rows = accessible(r, pref)
     ok = JsonResponse({"ok": True})
     if action == "logout":
         logout(r)
         return ok
-    if action == "load":
+    if action in ("load", "visibility"):
         return JsonResponse(
             {
                 "terms": list(AmountTerm.objects.order_by("term").values()),
@@ -289,6 +305,8 @@ def api(r):
                     Language.objects.order_by("name").values("code", "name")
                 ),
                 "review": review,
+                "showOthers": review and r.session.get("review") is True,
+                "hideOwn": bool(r.session.get("hide_own")),
                 "language": pref.language,
                 "offset": pref.offset,
                 **timer_state(pref),
@@ -326,9 +344,6 @@ def api(r):
         return ok
     if not user.is_staff:
         raise PermissionDenied
-    if action == "review" and review:
-        r.session["review"] = time.time() + 300 if r.POST["show"] == "yes" else 0
-        return ok
     if action == "demo_reset":
         return reset_demo(r)
     if action == "ingredient":

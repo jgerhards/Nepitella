@@ -125,7 +125,10 @@ const translations = {
   "Browse recipes": "Rezepte ansehen",
   "Recently added": "Zuletzt hinzugefügt",
   "Interface language": "Sprache der Benutzeroberfläche",
-  "Show hidden recipes": "Verborgene Rezepte anzeigen",
+  "Search drafts": "Entwürfe suchen",
+  "Show hidden recipes of other users":
+    "Verborgene Rezepte anderer Benutzer anzeigen",
+  "Hide my own hidden recipes": "Meine eigenen verborgenen Rezepte ausblenden",
   "My cookbook": "Mein Kochbuch",
   "Export results": "Ergebnisse exportieren",
   "Added from": "Hinzugefügt ab",
@@ -143,8 +146,6 @@ const translations = {
   View: "Ansehen",
   Edit: "Bearbeiten",
   "Create account": "Konto erstellen",
-  "Show hidden recipes? You might spoil a surprise.":
-    "Verborgene Rezepte anzeigen? Du könntest eine Überraschung verderben.",
   Draft: "Entwurf",
   "Account settings": "Kontoeinstellungen",
   "Edit account": "Konto bearbeiten",

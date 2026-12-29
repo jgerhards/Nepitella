@@ -220,9 +220,9 @@ test("Single-button menus expose scoped actions, keyboard controls and no draft 
       d.querySelectorAll("#" + key + "Choices>button"),
       (x) => x.textContent,
     );
-  assert.deepEqual(actions("drafts"), ["View all", "Search"]);
+  assert.deepEqual(actions("drafts"), ["View all"]);
   for (const name of ["templates", "recipes"])
-    assert.deepEqual(actions(name), ["View all", "Search", "Create"]);
+    assert.deepEqual(actions(name), ["View all", "Create"]);
   assert.equal(d.querySelectorAll("#nav .manageMenu>button").length, 4);
   const toggle = d.querySelector("[aria-controls=manageChoices]");
   toggle.dispatchEvent(
@@ -238,14 +238,18 @@ test("Single-button menus expose scoped actions, keyboard controls and no draft 
   );
   assert.ok(d.querySelector("#manageChoices").hidden);
   assert.equal(d.activeElement, toggle);
-  d.querySelector("#draftsChoices button:nth-child(2)").click();
+  d.querySelector("#draftsChoices input").value = "Cake";
+  d.querySelector("#draftsChoices form button").click();
   await waitFor(() => d.querySelector("#mine"));
   assert.equal(d.activeElement, d.querySelector("#query"));
   assert.equal(d.querySelector("#mine").checked, false);
-  d.querySelector("#templatesChoices button:nth-child(2)").click();
+  assert.equal(d.querySelector("#query").value, "Cake");
+  assert.doesNotMatch(d.querySelector("#app").textContent, /New recipe/);
+  d.querySelector("#templatesChoices input").value = "Basic";
+  d.querySelector("#templatesChoices form button").click();
   await waitFor(() => d.querySelector("#fieldText"));
   assert.match(d.querySelector("#cards").textContent, /Basic/);
-  d.querySelector("#templatesChoices button:last-child").click();
+  d.querySelector("#templatesChoices > button:last-child").click();
   await waitFor(() => d.querySelector("#templateEditor"));
   assert.equal(d.querySelector("#templateChoice").value, "");
 });
@@ -316,4 +320,33 @@ test("Theme changes persist in Preferences and preserve other form edits", async
   assert.ok(d.body.classList.contains("dark"));
   assert.equal(w.localStorage.theme, "dark");
   assert.equal(d.querySelector("#offset").value, "12");
+});
+
+test("Only Preferences controls visibility and list creation is scoped", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.review = true;
+  await w.api.library();
+  assert.match(d.querySelector("#app").textContent, /New recipe/);
+  assert.equal(d.querySelector("#showOthers,#hideOwn"), null);
+  await w.api.library(false, false, "templates");
+  assert.match(d.querySelector("#app").textContent, /New template/);
+  await w.api.preferences();
+  assert.equal(d.querySelectorAll(".prefRow select").length, 2);
+  const calls = [];
+  w.request = async (action, fields) => {
+    calls.push([action, fields.setting, fields.enabled]);
+    if (fields.setting === "hideOwn") throw new Error("Denied");
+    return { ...w.fixture, showOthers: true };
+  };
+  d.querySelector("#showOthers").click();
+  await waitFor(() => !d.querySelector("#hideOwn").disabled);
+  assert.ok(d.querySelector("#showOthers").checked);
+  d.querySelector("#hideOwn").click();
+  await waitFor(() => !d.querySelector("#hideOwn").disabled);
+  assert.equal(d.querySelector("#hideOwn").checked, false);
+  assert.deepEqual(calls, [
+    ["visibility", "showOthers", "yes"],
+    ["visibility", "hideOwn", "yes"],
+  ]);
 });

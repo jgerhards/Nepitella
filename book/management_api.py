@@ -141,6 +141,7 @@ def clear_demo(request):
     Session.objects.exclude(session_key=request.session.session_key).delete()
     request.session.pop("uploads", None)
     request.session.pop("review", None)
+    request.session.pop("hide_own", None)
     request.session.cycle_key()
     for path in files:
         transaction.on_commit(
