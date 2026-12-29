@@ -43,3 +43,8 @@ class Revision(models.Model):
 class Language(models.Model):
     code = models.CharField(max_length=2, primary_key=True)
     name = models.CharField(max_length=80, unique=True)
+
+
+class AmountTerm(models.Model):
+    term = models.CharField(max_length=60, unique=True)
+    pattern = models.BooleanField(default=False)

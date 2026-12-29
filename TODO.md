@@ -28,5 +28,10 @@
 - [x] Separate ordered Instructions from ordinary lists and restrict automatic totals to instructions.
 - [x] Edit transcription prompts per template version and copy from the recipe editor.
 - [x] Insert explicit timers or accept a duration suggestion while typing.
-- [x] Show save and error feedback at the bottom of the screen and indicate busy actions.
+- [x] Show centered save and error feedback and indicate busy actions.
 - [x] Support colon durations, keyboard suggestions, timer insertion dialog, account-persistent timers and per-timer expiry overrides.
+- [x] Add browser and header navigation with library filters and cooking position.
+- [x] Advance guided cooking one plain sentence at a time in overlapping pairs.
+- [x] Add a seeded amount dictionary with literal and bounded regex entries.
+- [x] Add management shortcuts on hover and keyboard focus.
+- [x] Replace native in-app confirmations with centered themed dialogs.

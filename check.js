@@ -10,14 +10,22 @@ const {
   timerLabel,
   ordered,
   cookingRows,
+  guidedFrames,
 } = require("node:vm").runInNewContext(
   src.slice(
-    src.indexOf("function parseIngredientLine"),
-    src.indexOf("function read("),
+    src.indexOf("let cachedTerms"),
+    src.indexOf("async function read("),
   ) +
-    "; ({calculate,parseIngredientLine,highlightAllocations,duration,timerLabel,ordered,cookingRows})",
+    "; ({calculate,parseIngredientLine,highlightAllocations,duration,timerLabel,ordered,cookingRows,guidedFrames})",
   {
     lines,
+    state: {
+      terms: [
+        { term: "g" },
+        { term: "stück" },
+        { term: "scoops?|spoons?", pattern: true },
+      ],
+    },
     esc,
     translate: (value) => value,
   },
@@ -92,3 +100,20 @@ assert.equal(duration("0:05 min"), 5);
 assert.equal(duration("1:60h"), 0);
 assert.equal(duration("1:30sec"), 0);
 assert.equal(timerLabel(-62), "−1:02");
+assert.equal(parseIngredientLine("3 Stück Eier").name, "Eier");
+assert.equal(parseIngredientLine("3 scoops cocoa").unit, "scoops");
+assert.equal(highlightAllocations("Eier ( 3 Stück)"), "Eier **( 3 Stück)**");
+assert.match(calculate({ steps: "Eier ( 3 Stück)" }, 2).list, /6 Stück/);
+const frames = guidedFrames(
+  [
+    { index: 0, text: "Chop. Mix." },
+    { index: 1, text: "Bake. Serve." },
+    { index: 2, text: "[timer:10 min]" },
+  ],
+  "en",
+);
+assert.deepEqual(
+  Array.from(frames, (f) => f.text),
+  ["Chop. Mix.", "Mix. Bake.", "Bake. Serve.", "[timer:10 min]"],
+);
+assert.equal(frames[3].index, 2);

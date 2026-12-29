@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import json
+import re
 import time
 import uuid
 import zlib
@@ -27,7 +28,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image
 
-from .models import Format, Language, Preferences, Recipe, Revision, User
+from .models import AmountTerm, Format, Language, Preferences, Recipe, Revision, User
 
 cipher = Fernet(
     base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
@@ -276,6 +277,7 @@ def api(r):
     if action == "load":
         return JsonResponse(
             {
+                "terms": list(AmountTerm.objects.order_by("term").values()),
                 "uid": user.pk,
                 "staff": user.is_staff,
                 "manager": manager,
@@ -324,6 +326,37 @@ def api(r):
     if action == "review" and review:
         r.session["review"] = time.time() + 300 if r.POST["show"] == "yes" else 0
         return ok
+    if action == "amount_term":
+        if not manager:
+            raise PermissionDenied
+        if "id" in r.POST:
+            get_object_or_404(AmountTerm, pk=r.POST["id"]).delete()
+        else:
+            term = r.POST.get("term", "").strip()
+            pattern = r.POST.get("pattern") == "yes"
+            # Limit regex complexity before patterns reach any browser.
+            parts = term.split("|") if pattern else [term]
+            if (
+                not 1 <= len(term) <= 60
+                or term.count("?") > 6
+                or any(
+                    not re.fullmatch(
+                        r"(?:[^\W\d_]\??|[ -])+"
+                        if pattern
+                        else r"[^\W\d_]+(?:[ -][^\W\d_]+)*\.?",
+                        part,
+                    )
+                    or not re.search(r"[^\W\d_](?!\?)", part)
+                    for part in parts
+                )
+            ):
+                return HttpResponse("Enter a valid unit or simple pattern.", status=400)
+            if AmountTerm.objects.filter(term__iexact=term).exists():
+                return HttpResponse("This term already exists.", status=409)
+            AmountTerm.objects.get_or_create(term=term, defaults={"pattern": pattern})
+        return JsonResponse(
+            {"terms": list(AmountTerm.objects.order_by("term").values())}
+        )
     if action == "account" and manager:
         if r.POST.get("id"):
             account = get_object_or_404(User, pk=r.POST["id"], is_superuser=False)
