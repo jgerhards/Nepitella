@@ -201,13 +201,36 @@ async function post(action, fields = {}) {
   const form = new FormData();
   form.set("action", action);
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  const res = await fetch("/api/", {
-    method: "POST",
-    headers: {
-      "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]").value,
-    },
-    body: form,
-  });
+  const button = [
+    "account",
+    "add_language",
+    "format",
+    "delete_template",
+    "delete_draft",
+    "timer",
+  ].includes(action)
+    ? document.activeElement?.closest("button")
+    : null;
+  if (button) {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+  }
+  let res;
+  try {
+    res = await fetch("/api/", {
+      method: "POST",
+      headers: {
+        "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]")
+          .value,
+      },
+      body: form,
+    });
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+    }
+  }
   if (res.redirected) {
     location.reload();
     throw Error(translate("Sign in again"));
@@ -218,10 +241,27 @@ async function post(action, fields = {}) {
         ? await res.text()
         : "Request failed (" + res.status + ")",
     );
-  return res.json();
+  const result = await res.json();
+  if (
+    [
+      "account",
+      "format",
+      "add_language",
+      "language",
+      "delete_template",
+      "delete_draft",
+    ].includes(action)
+  )
+    feedback("Changes saved");
+  return result;
 }
 let errorTimeout;
-function showError(message) {
+function feedback(message) {
+  showError(message, true);
+}
+function showError(message, success = false) {
+  el("alert").setAttribute("role", "status");
+  el("alert").classList.toggle("success", success);
   clearTimeout(errorTimeout);
   el("alert").textContent = translate(message);
   errorTimeout = setTimeout(() => (el("alert").textContent = ""), 3800);
@@ -593,6 +633,7 @@ function refreshTypes() {
     ingredients: translate("Ingredients"),
     text: translate("Free text"),
     bullets: translate("Bullet points"),
+    instructions: translate("Instructions"),
     list: translate("Numbered list"),
     images: translate("Images"),
   };
@@ -604,11 +645,32 @@ function withIngredients(rows) {
     : [ingredientField, ...rows];
 }
 function schema(id) {
-  return withIngredients(rawSchema(id));
+  const rows = cookingRows(withIngredients(rawSchema(id)));
+  if (id && !rows.some(isInstruction))
+    rows.push({
+      type: "instructions",
+      order: 1,
+      name: translate("Preparation"),
+      description: "",
+    });
+  return rows.map((row) => {
+    const copy = { ...row };
+    delete copy.prompt;
+    return copy;
+  });
 }
 function rawSchema(id) {
   const raw = state.formats.find((f) => f.id == id)?.fields;
-  if (!raw) return [ingredientField];
+  if (!raw)
+    return [
+      ingredientField,
+      {
+        type: "instructions",
+        name: translate("Preparation"),
+        description: "",
+        order: 1,
+      },
+    ];
   if (raw.trim().startsWith("[")) {
     try {
       const parsed = JSON.parse(raw);
@@ -701,13 +763,20 @@ function openTemplate(id) {
       true,
     ) +
     (f
-      ? btn(
-          translate("Copy transcription prompt"),
-          "copyPrompt(" + f.id + ")",
-        ) + btn(translate("Delete template"), "deleteTemplate(" + f.id + ")")
+      ? btn(translate("Delete template"), "deleteTemplate(" + f.id + ")")
       : "") +
     "</div>";
   schema(id).forEach(addField);
+  editor.insertAdjacentHTML(
+    "beforeend",
+    area(
+      "customPrompt",
+      translate("Transcription prompt · leave blank for automatic text"),
+      storedPrompt(id),
+    ) +
+      btn(translate("Generate from fields"), "generatePrompt()") +
+      btn(translate("Copy transcription prompt"), "copyPrompt()"),
+  );
   editor.dataset.initial = templateSnapshot();
   editor.dataset.selected = id;
 }
@@ -750,6 +819,30 @@ function addField(field = { name: "", type: "text", description: "" }) {
     '">' +
     translate("Remove") +
     "</button></div>";
+  const type = row.querySelector("select");
+  const order = document.createElement("label");
+  order.innerHTML = translate("Cooking order") + "<input type=number min=1>";
+  const rank = order.querySelector("input");
+  rank.value = field.order || "";
+  const wrapper = document.createElement("div");
+  type.parentElement.before(wrapper);
+  wrapper.append(type.parentElement, order);
+  type.onchange = () => {
+    order.hidden = type.value !== "instructions";
+    if (!order.hidden && !rank.value)
+      rank.value =
+        1 +
+        Math.max(
+          0,
+          ...Array.from(
+            el("templateRows").querySelectorAll(
+              "label:not([hidden]) > input[type=number]",
+            ),
+            (x) => +x.value,
+          ),
+        );
+  };
+  type.onchange();
   const [up, down, remove] = row.querySelectorAll("button");
   up.onclick = () => row.previousElementSibling?.before(row);
   down.onclick = () => row.nextElementSibling?.after(row);
@@ -780,14 +873,31 @@ function addField(field = { name: "", type: "text", description: "" }) {
   };
   el("templateRows").append(row);
 }
-async function saveFormat() {
-  const rows = [...el("templateRows").children].map((row) => ({
+function templateFields() {
+  return [...el("templateRows").children].map((row) => ({
     name: row.querySelector("input").value.trim(),
     type: row.querySelector("select").value,
     description: row.querySelector("textarea").value,
+    ...(row.querySelector("select").value === "instructions"
+      ? { order: +row.querySelector("input[type=number]").value }
+      : {}),
   }));
+}
+async function saveFormat() {
+  const rows = templateFields();
+  const ranks = rows.filter(isInstruction).map((r) => r.order);
+  if (
+    !ranks.length ||
+    new Set(ranks).size !== ranks.length ||
+    ranks.some((n) => !Number.isSafeInteger(n) || n < 1)
+  )
+    return showError(
+      "Add instructions with unique positive cooking order numbers.",
+    );
   if (rows.filter((row) => row.type === "ingredients").length !== 1)
     return showError(translate("Add exactly one ingredients field."));
+  if (val("customPrompt").trim())
+    rows.find((r) => r.type === "ingredients").prompt = val("customPrompt");
   const saved = await post("format", {
     id: val("templateChoice"),
     name: val("name"),
@@ -865,6 +975,29 @@ function ingredientItem(item = {}) {
   };
   unit.oninput = () => {
     row.dataset.autoUnit = "";
+  };
+  name.onpaste = (e) => {
+    const text = e.clipboardData.getData("text/plain");
+    if (!/[\r\n\u2028\u2029]/.test(text) || e.clipboardData.files.length)
+      return;
+    e.preventDefault();
+    const items = text
+      .split(/[\r\n\u2028\u2029]+/)
+      .map(parseIngredientLine)
+      .filter((x) => x.name)
+      .map(ingredientItem);
+    if (!items.length) return;
+    if (
+      !name.value &&
+      !quantity.value &&
+      !unit.value &&
+      !alias.value &&
+      !row.querySelector("select").value
+    )
+      row.replaceWith(...items);
+    else row.after(...items);
+    items.at(-1).querySelector("input").focus();
+    app.oninput();
   };
   name.oninput = () => {
     if (row.dataset.inferred && !alias.value)
@@ -1071,21 +1204,34 @@ function listItem(value) {
   });
   t.onpaste = (e) => {
     const text = e.clipboardData.getData("text/plain");
-    if (!/[\n\r\u2028\u2029]/.test(text) || e.clipboardData.files.length)
+    if (e.clipboardData.files.length) return;
+    const instructions = t.closest("ol")?.dataset.instructions === "true";
+    if (
+      !/[\n\r\u2028\u2029]/.test(text) &&
+      (!instructions || highlightAllocations(text) === text)
+    )
       return;
     e.preventDefault();
     const parts = text
       .split(/[\r\n\u2028\u2029]+/)
       .filter((line) => line.trim());
-    if (parts.length) split(parts);
+    if (parts.length)
+      split(
+        instructions
+          ? parts.map((x) =>
+              highlightAllocations(x.replace(/^\s*\d+[.)]\s+/, "")),
+            )
+          : parts,
+      );
   };
   return item;
 }
 function drawList(key, row) {
   const source = el(key);
   source.hidden = true;
-  const list = document.createElement(row.type === "list" ? "ol" : "ul");
+  const list = document.createElement(row.type === "bullets" ? "ul" : "ol");
   list.className = "autoList";
+  list.dataset.instructions = String(isInstruction(row));
   list.append(...source.value.split("\n").map(listItem));
   list.oninput = () =>
     (source.value = [...list.querySelectorAll("textarea")]
@@ -1171,7 +1317,7 @@ async function addPhotos(drop, files) {
 }
 
 function drawSections(d = {}) {
-  const previous = sections(d);
+  const previous = cookingRows(sections(d));
   const rows = withIngredients(
     previous.length ? previous : schema(val("form")),
   );
@@ -1184,7 +1330,8 @@ function drawSections(d = {}) {
       });
     if (d.steps)
       rows.push({
-        type: "list",
+        type: "instructions",
+        order: 1,
         name: translate("Preparation"),
         description: "",
       });
@@ -1199,7 +1346,7 @@ function drawSections(d = {}) {
       if (row.type === "ingredients")
         return '<div class="ingredientSlot"></div>';
       if (row.type === "images") return imageField(row, "section" + i);
-      const numbered = row.type === "list";
+      const numbered = isInstruction(row);
       const fallback =
         numbered && !hasSteps
           ? d.steps
@@ -1214,6 +1361,9 @@ function drawSections(d = {}) {
         fieldTitle(row) +
         "</h2>" +
         formatBar(key) +
+        (isInstruction(row)
+          ? btn("◷ " + translate("Insert timer"), "insertTimer('" + key + "')")
+          : "") +
         area(key, "", row.value ?? fallback) +
         "</div>"
       );
@@ -1235,7 +1385,11 @@ function drawSections(d = {}) {
         if (e.target === drop) drop.focus();
       };
       gallery(key);
-    } else if (row.type === "list" || row.type === "bullets")
+    } else if (
+      isInstruction(row) ||
+      row.type === "list" ||
+      row.type === "bullets"
+    )
       drawList(key, row);
     else el(key).rows = 3;
   });
@@ -1309,8 +1463,9 @@ function previews() {
   });
 }
 function renderSections(d) {
-  let index = 0;
-  return withIngredients(sections(d))
+  const rows = cookingRows(sections(d));
+  const sorted = ordered(rows);
+  return withIngredients(rows)
     .map((row) => {
       if (row.type === "ingredients")
         return '<div class="ingredientSlot"></div>';
@@ -1327,8 +1482,19 @@ function renderSections(d) {
             .join("") +
           "</ul>"
         );
-      const first = index;
-      index += lines(row.value).length;
+      if (!isInstruction(row))
+        return (
+          title +
+          "<ol>" +
+          lines(row.value)
+            .map((x) => "<li>" + fmt(x) + "</li>")
+            .join("") +
+          "</ol>"
+        );
+      const first = sorted
+        .slice(0, sorted.indexOf(row))
+        .reduce((n, r) => n + lines(r.value).length, 0);
+      const index = first + lines(row.value).length;
       const entries = plan.steps.filter(
         (s) => s.index >= first && s.index < index,
       );
@@ -1341,13 +1507,28 @@ function renderSections(d) {
     })
     .join("");
 }
+function storedPrompt(id) {
+  return rawSchema(id).find((r) => r.type === "ingredients")?.prompt || "";
+}
+function generatePrompt() {
+  if (!val("customPrompt") || confirm(translate("Replace custom prompt?")))
+    el("customPrompt").value = promptText(templateFields());
+}
 async function copyPrompt(id) {
-  await navigator.clipboard.writeText(
+  const text =
+    id === undefined
+      ? val("customPrompt") || promptText(templateFields())
+      : storedPrompt(id) || promptText(schema(id));
+  await navigator.clipboard.writeText(text);
+  feedback("Prompt copied");
+}
+function promptText(rows) {
+  return (
     "Transcribe the supplied recipe in its original language. Preserve quantities, timings and temperatures. Flag uncertainties. Include title, portions, ingredients and these sections:\n" +
-      schema(id)
-        .map((f) => f.name + " (" + types[f.type] + "): " + f.description)
-        .join("\n") +
-      "\nUse one step per line, ingredient **(250 g)** per allocation. Repeated mentions need no quantity. Use **bold** and leave *literal* unchanged.",
+    rows
+      .map((f) => f.name + " (" + types[f.type] + "): " + f.description)
+      .join("\n") +
+    "\nUse one step per line, ingredient **(250 g)** per allocation. Repeated mentions need no quantity. Use **bold** and leave *literal* unchanged. Use [timer:10 min] in instructions."
   );
 }
 const fields = [
@@ -1373,8 +1554,7 @@ function documentData() {
       ? { variations: el("ingredients").dataset.legacy }
       : {}),
     sections: JSON.stringify(rows),
-    steps: rows
-      .filter((r) => r.type === "list")
+    steps: ordered(rows)
       .map((r) => r.value)
       .join("\n"),
   };
@@ -1480,6 +1660,23 @@ function dismissAmount() {
   amountHint?.button.remove();
   amountHint = null;
 }
+function insertTimer(key) {
+  const field = writingTarget(key);
+  const value = prompt(
+    translate("Duration (10 min, 30 sec, 1 h)"),
+    field.value.slice(field.selectionStart, field.selectionEnd) || "10 min",
+  );
+  if (value === null) return;
+  if (!duration(value)) return showError("Duration (10 min, 30 sec, 1 h)");
+  field.focus();
+  field.setRangeText(
+    "[timer:" + value.trim() + "]",
+    field.selectionStart,
+    field.selectionEnd,
+    "end",
+  );
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
 function offerAmount(e) {
   dismissAmount();
   const field = e?.target;
@@ -1493,11 +1690,17 @@ function offerAmount(e) {
     return;
   const end = field.selectionStart;
   if (end !== field.selectionEnd) return;
-  const match = field.value
-    .slice(0, end)
-    .match(
-      /\(\s*(?:\d+(?:[.,]\d+)?(?:\s+\d+\/\d+|\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])?|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:[\p{L}µ°%]+\.?)?\s*\)$/u,
-    );
+  const time =
+    field.closest("ol")?.dataset.instructions === "true" &&
+    field.value.slice(0, end).match(/(?<![\d.,:])\b\d+\s*[a-z]+$/i);
+  const timerSuggestion = time && duration(time[0]);
+  const match = timerSuggestion
+    ? time
+    : field.value
+        .slice(0, end)
+        .match(
+          /\(\s*(?:\d+(?:[.,]\d+)?(?:\s+\d+\/\d+|\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])?|[¼½¾⅓⅔⅛⅜⅝⅞])\s*(?:[\p{L}µ°%]+\.?)?\s*\)$/u,
+        );
   if (
     !match ||
     field.value.slice(0, match.index).endsWith("**") ||
@@ -1510,19 +1713,35 @@ function offerAmount(e) {
     "<strong>" +
     esc(match[0]) +
     "</strong> · " +
-    translate("Bold? Enter to accept · Esc to dismiss");
+    translate(
+      timerSuggestion
+        ? "Timer? Enter to accept · Esc to dismiss"
+        : "Bold? Enter to accept · Esc to dismiss",
+    );
   button.onmousedown = (e) => e.preventDefault();
   button.onclick = acceptAmount;
   field.closest(".writer").after(button);
-  amountHint = { button, field, start: match.index, end, text: match[0] };
+  amountHint = {
+    timerSuggestion,
+    button,
+    field,
+    start: match.index,
+    end,
+    text: match[0],
+  };
 }
 function acceptAmount() {
   if (!amountHint) return;
-  const { field, start, end, text } = amountHint;
+  const { timerSuggestion, field, start, end, text } = amountHint;
   dismissAmount();
   if (field.value.slice(start, end) !== text) return;
   field.focus();
-  field.setRangeText("**" + text + "**", start, end, "end");
+  field.setRangeText(
+    timerSuggestion ? "[timer:" + text + "]" : "**" + text + "**",
+    start,
+    end,
+    "end",
+  );
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function recipeKey(event) {
@@ -1675,7 +1894,9 @@ function edit(id) {
       ? '<option value="">' + translate("Saved sections") + "</option>"
       : "") +
     templateOptions(current.form) +
-    "</select></div><section>" +
+    "</select>" +
+    btn(translate("Copy transcription prompt"), "copyPrompt(val('form'))") +
+    "</div><section>" +
     input("title", translate("Title"), d.title) +
     "<div class=grid>" +
     input("base", translate("Default portions"), d.base || 1, "number") +
@@ -1811,7 +2032,7 @@ function validate() {
     "ingredients",
     "base",
     ...sectionData().flatMap((f, i) =>
-      f.type === "list" ? ["section" + i] : [],
+      isInstruction(f) ? ["section" + i] : [],
     ),
   ].filter((k) =>
     k === "base"
@@ -1826,7 +2047,7 @@ function validate() {
     "ingredients",
     "base",
     ...sectionData().flatMap((f, i) =>
-      f.type === "list" ? ["section" + i] : [],
+      isInstruction(f) ? ["section" + i] : [],
     ),
   ])
     el(k).classList.toggle("warn", problems.includes(k));
@@ -1898,6 +2119,57 @@ async function save(publish) {
   if (publish && !dirty) library();
 }
 
+function parseIngredientLine(line) {
+  const value = line
+    .trim()
+    .replace(/^(?:[-*•▪]|\d+[.)])\s+/, "")
+    .replaceAll("**", "");
+  const tail = value.match(/^(.+?)\s*\((\d+(?:[.,]\d+)?)\s*([\p{L}µ]*)\)$/u);
+  if (tail)
+    return {
+      name: tail[1].trim(),
+      n: tail[2].replace(",", "."),
+      unit: tail[3],
+    };
+  const head = value.match(
+    /^(\d+(?:[.,]\d+)?)\s*(?:(kg|mg|g|ml|cl|dl|l|tsp|tbsp|cups?|oz|lb|EL|TL|Stück)\s+|\s+)(.+)$/i,
+  );
+  return head
+    ? {
+        name: head[3].trim(),
+        n: head[1].replace(",", "."),
+        unit: head[2] || "",
+      }
+    : { name: value };
+}
+function highlightAllocations(text) {
+  return text.replace(
+    /([\p{L}-]+)\s*(\(\d+(?:[.,]\d+)?\s*[a-zA-Z]*\))(?!\*\*)/gu,
+    "$1 **$2**",
+  );
+}
+function duration(text) {
+  const m = text
+    .trim()
+    .match(
+      /^([1-9]\d{0,5})\s*(h|hours?|stunden?|std|min|minutes?|minuten?|s|sec|seconds?|sekunden?|sek)$/i,
+    );
+  if (!m) return 0;
+  return +m[1] * (/^(h|st)/i.test(m[2]) ? 3600 : /^m/i.test(m[2]) ? 60 : 1);
+}
+function isInstruction(r) {
+  return r.type === "instructions";
+}
+function ordered(rows) {
+  return rows.filter(isInstruction).sort((a, b) => a.order - b.order);
+}
+function cookingRows(rows) {
+  if (rows.some(isInstruction)) return rows;
+  let order = 0;
+  return rows.map((r) =>
+    r.type === "list" ? { ...r, type: "instructions", order: ++order } : r,
+  );
+}
 function parseIngredients(raw) {
   if (!raw) return [];
   if (raw.trim().startsWith("[")) {
@@ -1959,7 +2231,7 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     return item.policy === "up" ? Math.ceil(n - 1e-9) : +n.toFixed(5);
   };
   for (const [index, line] of lines(d.steps).entries()) {
-    const match = line.match(/^\[([^\]]+)\]\s*/);
+    const match = line.match(/^\[(?!timer:)([^\]]+)\]\s*/i);
     const key = match?.[1],
       amount =
         key && key !== "multiple" ? (choices[key] ?? portions) : portions;
@@ -2121,21 +2393,15 @@ function update() {
   if (!el("guided").hidden) guide(step);
 }
 function stepText(s) {
-  const m = s.text.match(/(\d+)\s*(minutes?|min|seconds?|sec)\b/i);
-  return (
-    fmt(s.text) +
-    (m
-      ? " " +
-        btn(
-          "◷ " + m[0],
-          "timer(" +
-            s.index +
-            "," +
-            Number(m[1]) * (/^m/i.test(m[2]) ? 60 : 1) +
-            ")",
-        )
-      : "")
-  );
+  let buttons = "";
+  const text = s.text.replace(/\[timer:([^\]\n]+)\]/gi, (token, label) => {
+    const seconds = duration(label);
+    if (!seconds) return token;
+    buttons +=
+      " " + btn("◷ " + label, "timer(" + s.index + "," + seconds + ")");
+    return label;
+  });
+  return fmt(text) + buttons;
 }
 function guide(i) {
   const g = el("guided");
@@ -2300,6 +2566,7 @@ async function savePrefs() {
     offset: +val("offset"),
     overrides: JSON.stringify(state.overrides),
   });
+  feedback("Changes saved");
   library();
 }
 let historyData;

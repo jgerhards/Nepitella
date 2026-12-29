@@ -1,5 +1,19 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Instructions: "Zubereitungsschritte",
+  "Cooking order": "Reihenfolge beim Kochen",
+  "Changes saved": "Änderungen gespeichert",
+  "Insert timer": "Timer einfügen",
+  "Timer? Enter to accept · Esc to dismiss":
+    "Timer? Eingabe zum Annehmen · Esc zum Ablehnen",
+  "Duration (10 min, 30 sec, 1 h)": "Dauer (10 min, 30 sek, 1 h)",
+  "Transcription prompt · leave blank for automatic text":
+    "Transkriptionsprompt · für automatischen Text leer lassen",
+  "Generate from fields": "Aus Feldern erstellen",
+  "Replace custom prompt?": "Eigenen Prompt ersetzen?",
+  "Prompt copied": "Prompt kopiert",
+  "Add instructions with unique positive cooking order numbers.":
+    "Zubereitungsschritte mit eindeutigen positiven Nummern hinzufügen.",
   "Exit editor": "Editor verlassen",
   "Save as a draft?": "Als Entwurf speichern?",
   "Yes, save draft": "Ja, Entwurf speichern",

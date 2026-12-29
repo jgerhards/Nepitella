@@ -81,11 +81,24 @@ class AccessTests(TestCase):
         fields = json.dumps(
             [
                 {"name": "Dough", "type": "ingredients", "description": ""},
-                {"name": "Method", "type": "list", "description": "Steps"},
+                {
+                    "name": "Method",
+                    "type": "instructions",
+                    "order": 1,
+                    "description": "Steps",
+                },
                 {"name": "Photo", "type": "images", "description": ""},
             ]
         )
-        for invalid in [json.loads(fields)[1:], json.loads(fields) * 2]:
+        rows = json.loads(fields)
+        for invalid in [
+            rows[1:],
+            rows * 2,
+            rows[:1],
+            rows + [rows[1]],
+            [rows[0], dict(rows[1], order=0)],
+            [rows[0], dict(rows[1], type="list")],
+        ]:
             self.assertEqual(
                 self.api(
                     "format", name="Invalid", fields=json.dumps(invalid)
