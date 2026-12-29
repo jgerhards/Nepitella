@@ -7,6 +7,7 @@ const {
   parseIngredientLine,
   highlightAllocations,
   duration,
+  timerLabel,
   ordered,
   cookingRows,
 } = require("node:vm").runInNewContext(
@@ -14,7 +15,7 @@ const {
     src.indexOf("function parseIngredientLine"),
     src.indexOf("function read("),
   ) +
-    "; ({calculate,parseIngredientLine,highlightAllocations,duration,ordered,cookingRows})",
+    "; ({calculate,parseIngredientLine,highlightAllocations,duration,timerLabel,ordered,cookingRows})",
   {
     lines,
     esc,
@@ -85,3 +86,9 @@ assert.equal(
   "Leading timers must survive variation parsing",
 );
 console.log("Recipe authoring and scaling checks passed.");
+assert.equal(duration("8:30min"), 510);
+assert.equal(duration("1:30 h"), 5400);
+assert.equal(duration("0:05 min"), 5);
+assert.equal(duration("1:60h"), 0);
+assert.equal(duration("1:30sec"), 0);
+assert.equal(timerLabel(-62), "−1:02");

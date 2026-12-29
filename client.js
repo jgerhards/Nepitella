@@ -208,6 +208,8 @@ async function post(action, fields = {}) {
     "delete_template",
     "delete_draft",
     "timer",
+    "start_timer",
+    "stop_timer",
   ].includes(action)
     ? document.activeElement?.closest("button")
     : null;
@@ -325,6 +327,7 @@ async function library(drafts = false, start = false) {
   }
   await languageSave;
   state = await post("load");
+  restoreTimers(state);
   renderNavigation();
   if (start) {
     const recent = state.rows.filter((x) => !x.draft).slice(0, 6);
@@ -1660,22 +1663,59 @@ function dismissAmount() {
   amountHint?.button.remove();
   amountHint = null;
 }
+function timerDialog(title, body, action, submit) {
+  const dialog = document.createElement("dialog");
+  dialog.innerHTML =
+    "<form><h2>" +
+    esc(translate(title)) +
+    "</h2>" +
+    body +
+    "<p class=row><button type=button>" +
+    esc(translate("Cancel")) +
+    "</button><button class=primary>" +
+    esc(translate(action)) +
+    "</button></p><div role=alert></div></form>";
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.querySelector("button").onclick = () => dialog.close();
+  const form = dialog.querySelector("form");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const button = form.querySelector(".primary");
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await submit(form);
+      dialog.close();
+    } catch (error) {
+      dialog.querySelector("[role=alert]").textContent = translate(
+        error.message,
+      );
+    } finally {
+      button.disabled = false;
+    }
+  };
+  dialog.showModal();
+  dialog.querySelector("input").select();
+}
 function insertTimer(key) {
   const field = writingTarget(key);
-  const value = prompt(
-    translate("Duration (10 min, 30 sec, 1 h)"),
-    field.value.slice(field.selectionStart, field.selectionEnd) || "10 min",
+  const start = field.selectionStart,
+    end = field.selectionEnd;
+  const selection = field.value.slice(start, end);
+  const hint = "Duration (8:30min, 1:30h, 30 sec)";
+  timerDialog(
+    "Insert timer",
+    input("timerValue", translate(hint), selection || "10 min"),
+    "Insert timer",
+    () => {
+      const value = val("timerValue").trim();
+      if (!duration(value)) throw Error(hint);
+      field.setRangeText("[timer:" + value + "]", start, end, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      requestAnimationFrame(() => field.focus());
+    },
   );
-  if (value === null) return;
-  if (!duration(value)) return showError("Duration (10 min, 30 sec, 1 h)");
-  field.focus();
-  field.setRangeText(
-    "[timer:" + value.trim() + "]",
-    field.selectionStart,
-    field.selectionEnd,
-    "end",
-  );
-  field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function offerAmount(e) {
   dismissAmount();
@@ -1692,7 +1732,7 @@ function offerAmount(e) {
   if (end !== field.selectionEnd) return;
   const time =
     field.closest("ol")?.dataset.instructions === "true" &&
-    field.value.slice(0, end).match(/(?<![\d.,:])\b\d+\s*[a-z]+$/i);
+    field.value.slice(0, end).match(/(?<![\d.,:])\b\d+(?::\d{2})?\s*[a-z]+$/i);
   const timerSuggestion = time && duration(time[0]);
   const match = timerSuggestion
     ? time
@@ -1745,7 +1785,8 @@ function acceptAmount() {
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function recipeKey(event) {
-  if (!editing || event.isComposing || el("exitDialog")?.open) return;
+  if (!editing || event.isComposing || document.querySelector("dialog[open]"))
+    return;
   const key = event.key.toLowerCase();
   if (
     (event.ctrlKey || event.metaKey) &&
@@ -2149,13 +2190,25 @@ function highlightAllocations(text) {
   );
 }
 function duration(text) {
-  const m = text
+  const match = text
     .trim()
     .match(
-      /^([1-9]\d{0,5})\s*(h|hours?|stunden?|std|min|minutes?|minuten?|s|sec|seconds?|sekunden?|sek)$/i,
+      /^(\d{1,6})(?::([0-5]\d))?\s*(h|hours?|stunden?|std|min|minutes?|minuten?|s|sec|seconds?|sekunden?|sek)$/i,
     );
-  if (!m) return 0;
-  return +m[1] * (/^(h|st)/i.test(m[2]) ? 3600 : /^m/i.test(m[2]) ? 60 : 1);
+  if (!match) return 0;
+  const [, whole, part, unit] = match;
+  const factor = /^(h|st)/i.test(unit) ? 3600 : /^m/i.test(unit) ? 60 : 1;
+  if (part !== undefined && factor === 1) return 0;
+  return +whole * factor + (Number(part || 0) * factor) / 60;
+}
+function timerLabel(seconds) {
+  const n = Math.abs(seconds);
+  return (
+    (seconds < 0 ? "−" : "") +
+    Math.floor(n / 60) +
+    ":" +
+    String(n % 60).padStart(2, "0")
+  );
 }
 function isInstruction(r) {
   return r.type === "instructions";
@@ -2393,12 +2446,17 @@ function update() {
   if (!el("guided").hidden) guide(step);
 }
 function stepText(s) {
-  let buttons = "";
+  let buttons = "",
+    ordinal = 0;
   const text = s.text.replace(/\[timer:([^\]\n]+)\]/gi, (token, label) => {
     const seconds = duration(label);
     if (!seconds) return token;
     buttons +=
-      " " + btn("◷ " + label, "timer(" + s.index + "," + seconds + ")");
+      " " +
+      btn(
+        "◷ " + label,
+        "timer(" + s.index + "," + seconds + "," + ordinal++ + ")",
+      );
     return label;
   });
   return fmt(text) + buttons;
@@ -2449,71 +2507,139 @@ async function awake(b) {
   b.textContent = translate("Awake ✓");
   lock.onrelease = () => (b.textContent = translate("Keep awake"));
 }
-let timers = JSON.parse(localStorage.timers || "[]"),
-  audio;
-function timer(index, seconds) {
-  const key = current.id + "-" + index;
-  const override = prompt(
-    translate(
-      "Personal adjustment in seconds for this step. Blank uses your default (",
-    ) +
-      state.offset +
-      " s).",
-    state.overrides[key] ?? "",
+let audio,
+  timers = [],
+  clockDelta = 0;
+function expiryOptions(selected, inherit = false) {
+  const choices = { keep: "Continue below zero", remove: "Remove at zero" };
+  if (inherit) choices.default = "Use my preference";
+  return (
+    "<label>" +
+    translate("When time runs out") +
+    '<select id="timerExpiry">' +
+    (inherit ? ["default", "keep", "remove"] : ["keep", "remove"])
+      .map(
+        (key) =>
+          '<option value="' +
+          key +
+          '" ' +
+          (selected === key ? "selected" : "") +
+          ">" +
+          translate(choices[key]) +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
   );
-  if (override === null) return;
-  if (override === "") delete state.overrides[key];
-  else state.overrides[key] = Number(override) || 0;
-  post("timer", {
-    offset: state.offset,
-    overrides: JSON.stringify(state.overrides),
-  });
-  audio ??= new AudioContext();
-  audio.resume();
-  timers.push({
-    name: current.data.title + " · " + (index + 1),
-    end:
-      Date.now() +
-      1000 * Math.max(1, seconds + (state.overrides[key] ?? state.offset)),
-  });
-  localStorage.timers = JSON.stringify(timers);
 }
-setInterval(() => {
-  el("clock").innerHTML = timers
-    .map((t, i) => {
-      const seconds = Math.ceil((t.end - Date.now()) / 1000);
-      if (seconds <= 0 && !t.done) {
-        t.done = true;
-        if (audio && localStorage.sound !== "off") {
-          const osc = audio.createOscillator();
-          osc.connect(audio.destination);
-          osc.start();
-          osc.stop(audio.currentTime + 0.5);
+function timer(index, seconds, slot) {
+  const recipe = current.id;
+  const key = recipe + "-" + index + (slot ? "-" + slot : "");
+  const meta = state.overrides._timers;
+  timerDialog(
+    "Start timer",
+    "<p>" +
+      timerLabel(seconds) +
+      "</p>" +
+      input(
+        "timerOffset",
+        translate("Adjustment in seconds · blank uses your default") +
+          " (" +
+          state.offset +
+          " s)",
+        state.overrides[key] ?? "",
+        "number",
+      ) +
+      expiryOptions(meta?.modes?.[key] || "default", true),
+    "Start timer",
+    async () => {
+      if (window.AudioContext && localStorage.sound !== "off") {
+        try {
+          audio ??= new AudioContext();
+          audio.resume().catch(() => {});
+        } catch {
+          audio = null;
         }
       }
-      return (
-        esc(t.name) +
-        " " +
-        (seconds > 0
-          ? Math.floor(seconds / 60) +
-            ":" +
-            String(seconds % 60).padStart(2, "0")
-          : translate("Done")) +
-        btn(
-          "×",
-          "timers.splice(" +
-            i +
-            ",1);localStorage.timers=JSON.stringify(timers)",
-        )
+      restoreTimers(
+        await post("start_timer", {
+          recipe,
+          step: index,
+          slot,
+          seconds,
+          offset: val("timerOffset"),
+          expiry: val("timerExpiry"),
+        }),
       );
-    })
-    .join(" ");
-}, 500);
+      feedback("Timer started");
+    },
+  );
+}
+function restoreTimers(result) {
+  state.overrides = result.overrides;
+  clockDelta = result.now - Date.now();
+  timers = result.running.map((t) => ({
+    ...t,
+    end: t.started + 1000 * t.seconds,
+    done: t.started + 1000 * t.seconds <= result.now,
+  }));
+  el("clock").replaceChildren();
+  for (const t of timers) {
+    const row = document.createElement("div");
+    const title = find(t.recipe)?.data.title || translate("Timer");
+    const span = document.createElement("strong");
+    const stop = document.createElement("button");
+    stop.textContent = translate("Stop");
+    stop.onclick = async () =>
+      restoreTimers(await post("stop_timer", { id: t.id }));
+    row.append(
+      title +
+        " · " +
+        translate("Step ") +
+        (t.step + 1) +
+        " · " +
+        (t.slot + 1) +
+        "  ",
+      span,
+      " ",
+      stop,
+    );
+    el("clock").append(row);
+    t.display = span;
+  }
+  tickTimers();
+}
+function tickTimers() {
+  const now = Date.now() + clockDelta;
+  timers = timers.filter((t) => {
+    const seconds = Math.ceil((t.end - now) / 1000);
+    if (seconds <= 0 && !t.done) {
+      t.done = true;
+      if (audio && localStorage.sound !== "off") {
+        const osc = audio.createOscillator();
+        osc.connect(audio.destination);
+        osc.start();
+        osc.stop(audio.currentTime + 0.5);
+      }
+    }
+    if (seconds <= 0 && !t.keep) {
+      t.display.parentElement.remove();
+      return false;
+    }
+    t.display.textContent = timerLabel(seconds);
+    return true;
+  });
+}
+setInterval(tickTimers, 500);
 function preferences() {
   if (!leave()) return;
   renderPreferences(state.offset, localStorage.sound !== "off");
 }
-function renderPreferences(offset, sound) {
+function renderPreferences(
+  offset,
+  sound,
+  expiry = state.overrides._timers?.expiry || "keep",
+) {
   app.innerHTML =
     "<h1>" +
     translate("Preferences") +
@@ -2529,6 +2655,7 @@ function renderPreferences(offset, sound) {
       offset,
       "number",
     ) +
+    expiryOptions(expiry) +
     check("sound", translate("Timer sound"), sound) +
     btn(translate("Save"), "savePrefs()", true) +
     "</section>";
@@ -2544,7 +2671,7 @@ function applyLanguage(language) {
   el("themeButton").textContent = "◐ " + translate("Theme");
   el("logoutButton").textContent = translate("Sign out");
   if (el("interfaceLanguage")) {
-    renderPreferences(val("offset"), el("sound").checked);
+    renderPreferences(val("offset"), el("sound").checked, val("timerExpiry"));
     el("interfaceLanguage").focus();
   }
 }
@@ -2564,7 +2691,7 @@ async function savePrefs() {
   localStorage.sound = yes("sound") === "yes" ? "on" : "off";
   await post("timer", {
     offset: +val("offset"),
-    overrides: JSON.stringify(state.overrides),
+    expiry: val("timerExpiry"),
   });
   feedback("Changes saved");
   library();

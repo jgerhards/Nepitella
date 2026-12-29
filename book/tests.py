@@ -211,3 +211,32 @@ class AccessTests(TestCase):
         self.assertFalse(row.form.current)
         self.client.force_login(self.reader)
         self.assertEqual(self.api("delete_template", id=template.pk).status_code, 403)
+
+    def test_account_timers(self):
+        recipe = Recipe.objects.create(owner=self.author, draft=False)
+        self.client.force_login(self.reader)
+        self.api("timer", offset=-10, expiry="remove")
+        args = {"recipe": recipe.id, "step": 0, "slot": 0, "seconds": 510}
+        first = self.api("start_timer", **args).json()["running"][0]
+        self.assertEqual(first["seconds"], 500)
+        self.assertFalse(first["keep"])
+        args.update(slot=1, seconds=5400, offset="2", expiry="keep")
+        second = self.api("start_timer", **args).json()["running"][1]
+        self.assertEqual(second["seconds"], 5402)
+        self.assertTrue(second["keep"])
+        self.client.force_login(User.objects.create_user("other"))
+        self.assertEqual(self.api("stop_timer", id=first["id"]).json()["running"], [])
+        self.client.force_login(self.reader)
+        self.assertEqual(self.api("load").json()["running"], [first, second])
+        from unittest.mock import patch
+
+        with patch(
+            "book.views.time", **{"time.return_value": second["started"] / 1000 + 5500}
+        ):
+            self.assertEqual(self.api("load").json()["running"], [second])
+            self.assertEqual(
+                self.api("stop_timer", id=second["id"]).json()["running"], []
+            )
+        self.assertEqual(
+            self.api("start_timer", **dict(args, seconds=0)).status_code, 400
+        )

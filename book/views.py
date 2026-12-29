@@ -175,6 +175,87 @@ def inline_photo(r, token):
         raise PermissionDenied
 
 
+def timer_state(pref):
+    # Keep old recipe-step adjustment keys alongside namespaced timer metadata.
+    now = int(time.time() * 1000)
+    meta = pref.overrides.get("_timers", {})
+    running = [
+        t
+        for t in meta.get("running", [])
+        if t["keep"] or t["started"] + t["seconds"] * 1000 > now
+    ]
+    return {
+        "running": running,
+        "now": now,
+        "overrides": pref.overrides | {"_timers": {**meta, "running": running}},
+    }
+
+
+def update_timers(request, action, rows):
+    pref = Preferences.objects.select_for_update().get(user=request.user)
+    snapshot = timer_state(pref)
+    overrides = snapshot["overrides"]
+    meta = overrides["_timers"]
+    running = meta["running"]
+    data = request.POST
+    try:
+        adjustment = data.get("offset", "").strip()
+        offset = int(adjustment or 0)
+        if abs(offset) > 86400:
+            raise ValueError
+        mode = data.get("expiry", "default")
+        if mode not in ("default", "keep", "remove"):
+            raise ValueError
+        if action == "timer":
+            pref.offset = offset
+            if mode != "default":
+                meta["expiry"] = mode
+        elif action == "stop_timer":
+            meta["running"] = [t for t in running if t["id"] != data["id"]]
+        else:
+            recipe, step, slot, seconds = (
+                int(data[k]) for k in ("recipe", "step", "slot", "seconds")
+            )
+            if not (
+                0 < recipe < 2**63
+                and 0 <= step < 100000
+                and 0 <= slot < 10000
+                and 0 < seconds <= 3600000000
+            ):
+                raise ValueError
+            get_object_or_404(rows, pk=recipe)
+            if len(running) >= 100:
+                return HttpResponse("Stop a timer before starting another.", status=400)
+            key = f"{recipe}-{step}" + (f"-{slot}" if slot else "")
+            if adjustment:
+                overrides[key] = offset
+            else:
+                overrides.pop(key, None)
+            modes = meta.setdefault("modes", {})
+            if mode == "default":
+                modes.pop(key, None)
+            else:
+                modes[key] = mode
+            running.append(
+                {
+                    "id": uuid.uuid4().hex,
+                    "recipe": recipe,
+                    "step": step,
+                    "slot": slot,
+                    "started": int(time.time() * 1000),
+                    "seconds": max(1, seconds + overrides.get(key, pref.offset)),
+                    "keep": modes.get(key, meta.get("expiry", "keep")) == "keep",
+                }
+            )
+    except (ValueError, KeyError):
+        return HttpResponse(
+            "Check timer duration and adjustment (±86400 seconds).", status=400
+        )
+    pref.overrides = overrides
+    pref.save(update_fields=["overrides", "offset"])
+    return JsonResponse(timer_state(pref))
+
+
 @login_required
 @require_POST
 @transaction.atomic
@@ -205,7 +286,7 @@ def api(r):
                 "review": review,
                 "language": pref.language,
                 "offset": pref.offset,
-                "overrides": pref.overrides,
+                **timer_state(pref),
                 "rows": [serialize(x, user) for x in rows.order_by("-id")],
                 "formats": list(Format.objects.values()) if user.is_staff else [],
                 "accounts": list(
@@ -224,13 +305,11 @@ def api(r):
                 else [],
             }
         )
-    if action in ("language", "timer"):
+    if action in ("timer", "start_timer", "stop_timer"):
+        return update_timers(r, action, rows)
+    if action == "language":
         changed = []
-        if action == "timer":
-            pref.offset = int(r.POST["offset"])
-            pref.overrides = json.loads(r.POST["overrides"])
-            changed.extend(["offset", "overrides"])
-        if action == "language" or "language" in r.POST:
+        if "language" in r.POST:
             changed.append("language")
             if not Language.objects.filter(pk=r.POST.get("language")).exists():
                 return HttpResponse("Unknown language", status=400)
