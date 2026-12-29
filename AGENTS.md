@@ -2,7 +2,14 @@ Read README.md and DESIGN.md first. Keep PostgreSQL tests isolated. Check permis
 
 Use a dedicated branch and open a pull request for each change. Keep main free of direct pushes and merge the PR only after CI passes on its latest commit.
 
-Review TODO.md for every change. Record new plans, limitations and unfinished requests there. Check off completed work with a short description and update the documentation when behavior changes.
+Review TODO.md for every change. Record new plans, limitations and unfinished requests there. Keep only unfinished work in TODO.md. Remove delivered items in the implementing PR and update documentation when behavior changes. Use Git history and merged PRs for completed work.
+
+## Issue lifecycle
+
+- Before starting, check open and closed GitHub issues for the feature. Reuse an existing issue where appropriate. For important new work, open an issue with scope, acceptance criteria and tests, then link it from TODO.md. Keep private data and deployment secrets out of issues.
+- For partial work, mention the issue with `Refs #123` in the PR body, describe remaining tasks and keep the issue and TODO entry open.
+- When the acceptance criteria are met and tested, include `Closes #123` in the PR body for each finished issue targeting main. Remove only matching completed items from TODO.md. Never close an issue just because a branch or PR exists.
+- After merge, verify each issue closed. If automatic closure failed, confirm the merged implementation and checks, then close it with the PR link. Reopen or restore the TODO entry if work remains.
 
 ## Required tests and security review
 Every added or changed behavior needs automated tests in the same PR. Reproduce fixes with a regression test. Cover the successful path, invalid input, boundary cases and failure recovery. For endpoints test authentication, authorization, CSRF, object visibility and persistence as relevant. For UI behavior exercise interactions and state with ui.test.js, and put pure calculations in check.js. Include migrations and clean database setup when models change. Never satisfy the test gate with unrelated edits. Verify a meaningful failure before the fix where practical.

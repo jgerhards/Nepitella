@@ -388,3 +388,23 @@ test("Filled buttons keep white text in both themes, including dialog confirmati
   }
   w.close();
 });
+
+test("Management precedes Recipes only for authorized maintainers", async (t) => {
+  const w = editor(t);
+  for (const [staff, manager, manageLanguages, visible] of [
+    [true, true, false, true],
+    [true, false, true, true],
+    [true, false, false, false],
+    [false, true, true, false],
+  ]) {
+    Object.assign(w.fixture, { staff, manager, manageLanguages });
+    await w.api.library();
+    const menus = Array.from(
+      w.document.querySelectorAll("#nav .manageMenu>button"),
+      (b) => b.getAttribute("aria-controls"),
+    );
+    assert.equal(menus.includes("manageChoices"), visible);
+    assert.equal(menus[0], visible ? "manageChoices" : "recipesChoices");
+    assert.equal(menus.indexOf("recipesChoices"), visible ? 1 : 0);
+  }
+});
