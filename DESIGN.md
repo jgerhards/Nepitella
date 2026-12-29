@@ -11,7 +11,7 @@ The repository excludes all runtime configuration, keys, uploads and backups. Ne
 
 Timer writes lock the user's Preferences row. The overrides JSON retains legacy recipe-step offset keys and reserves _timers for expiry preferences, per-slot choices and active runs. The server records start time in Unix milliseconds, adjusted duration and expiry behavior. Loads filter expired remove-at-zero runs, and the next timer write prunes them. No background worker is required. Step and timer positions identify overrides, so reordering can change which override applies.
 
-History entries contain route names, arguments and view options. Keep editable documents and passwords out of history. Confirmations use modal dialogs and respect the current theme. Tab-close warnings remain browser-controlled.
+Django serves the authenticated app shell only on allowlisted screen paths. Keep PAGE_PATH in book/views.py aligned with client.js routeFor and screenPath. Navigation updates the URL with the History API. On startup, load the current user’s authorized data before resolving the URL. Restore filters and cooking position only from a matching history entry for the same account. Missing or unavailable content falls back to Recipes. History entries contain route names, arguments and view options. Keep editable documents and passwords out of history. Confirmations use modal dialogs and respect the current theme. Tab-close warnings remain browser-controlled.
 
 Migration 0004 seeds the shared unit dictionary. Only managers may write entries. The server limits regex syntax to letters, spaces, hyphens, alternatives and up to six optional letters. Never accept arbitrary browser regex from stored form input. Cooking frames retain original step indices for timer settings.
 

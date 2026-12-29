@@ -156,6 +156,12 @@ label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:c
 #dictionaryRows strong{margin-right:auto;min-width:0}
 #dictionaryRows>.row:last-child{border:0}
 @media(max-width:530px){section:has(#dictionaryRows) .prefRow{grid-template-columns:1fr;gap:4px}}
+#app:has(.managementLinks){max-width:760px}
+.managementLinks section,.managementLinks+section{padding:16px 20px}
+.managementLinks h2,.managementLinks+section h2{font-size:1.25rem;margin:0 0 12px}
+.managementLinks button,.managementLinks+section button{min-height:44px;padding:8px 16px}
+.managementLinks .row{gap:8px}
+.managementLinks+section{border-inline-start:4px solid #bd624a}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");

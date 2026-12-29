@@ -263,3 +263,47 @@ class ControlTests(TestCase):
         row.refresh_from_db()
         self.assertFalse(row.translatable)
         self.assertEqual(row.plural, "")
+
+    def test_reloadable_pages_and_login_destinations(self):
+        guest = Client()
+        for path in (
+            "/preferences/",
+            "/recipes/",
+            "/recipes/5/",
+            "/recipes/5/edit/",
+            "/recipes/new/",
+            "/drafts/",
+            "/templates/",
+            "/templates/new/",
+            "/templates/3/edit/",
+            "/search/",
+            "/management/",
+            "/management/accounts/",
+            "/management/languages/",
+            "/management/dictionaries/amounts/",
+            "/management/dictionaries/ingredients/",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(guest.get(path, secure=True).status_code, 302)
+                response = self.client.get(path, secure=True)
+                self.assertContains(response, "id=app")
+                self.assertIn("no-store", response["Cache-Control"])
+        for path in (
+            "/management/nope/",
+            "/recipes/0/",
+            "/api/nope/",
+            "/recipes/1/edit/extra/",
+        ):
+            self.assertEqual(self.client.get(path, secure=True).status_code, 404)
+        User.objects.create_user("reader", pk=3, password="test-login")
+        for target, expected in [
+            ("/preferences/", "/preferences/"),
+            ("//example.org/", "/"),
+            ("/api/", "/"),
+        ]:
+            response = Client().post(
+                "/login/?next=" + target,
+                {"username": "reader", "password": "test-login"},
+                secure=True,
+            )
+            self.assertEqual(response.url, expected)

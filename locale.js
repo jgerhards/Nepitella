@@ -107,6 +107,7 @@ const translations = {
     "Fett? Eingabe zum Übernehmen · Esc zum Verwerfen",
   "Cannot load original photo": "Originalfoto konnte nicht geladen werden",
   Management: "Verwaltung",
+  General: "Allgemein",
   Languages: "Sprachen",
   "Manage languages": "Sprachen verwalten",
   "Language name": "Sprachname",
