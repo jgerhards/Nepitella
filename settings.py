@@ -18,25 +18,25 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 DATABASES = {
-    "default": dict(
-        ENGINE="django.db.backends.postgresql",
-        NAME="postgres",
-        USER=os.getenv("DB_USER","nepitella_app"),
-        PASSWORD=os.environ["APP_PASSWORD"],
-        HOST="db",
-    )
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": "postgres",
+        "USER": os.getenv("DB_USER", "nepitella_app"),
+        "PASSWORD": os.environ["APP_PASSWORD"],
+        "HOST": "db",
+    }
 }
 TEMPLATES = [
-    dict(
-        BACKEND="django.template.backends.django.DjangoTemplates",
-        DIRS=["/app"],
-        OPTIONS={
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": ["/app"],
+        "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
             ]
         },
-    )
+    }
 ]
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
 SESSION_COOKIE_AGE = 43200

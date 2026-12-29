@@ -1,0 +1,66 @@
+name: Nepitella CI
+
+# Also check draft pull requests and new commits pushed to an open PR.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# A newer commit supersedes the older run for the same pull request.
+concurrency:
+  group: nepitella-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Python and PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: compose.ci.yaml
+      COMPOSE_PROJECT_NAME: nepitella-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the application image
+        run: docker compose build web
+      - name: Lint Python and annotate offending lines
+        run: docker compose run --rm --no-deps -T web ruff check --no-cache --output-format=github .
+      - name: Check Python formatting and show the required changes
+        run: docker compose run --rm --no-deps -T web ruff format --no-cache --diff .
+      - name: Start an isolated PostgreSQL database
+        run: docker compose up --wait --wait-timeout 60 db
+      - name: Validate Django configuration
+        run: docker compose run --rm -T web python -m django check
+      - name: Check for model changes missing a migration
+        run: |
+          docker compose run --rm -T web python -m django makemigrations --check --dry-run || {
+            echo "::error::Migration check failed. Review the Django output above. If models changed, generate and commit the missing migrations."
+            exit 1
+          }
+      - name: Run Django tests with PostgreSQL
+        run: docker compose run --rm -T web python -m django test --verbosity 2
+      - name: Remove test containers and storage
+        if: always()
+        run: docker compose down --volumes
+
+  frontend:
+    name: JavaScript and recipe calculations
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install locked developer tools without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check JavaScript with ESLint
+        run: npm run lint
+      - name: Check formatting with Prettier
+        run: npm run format:check
+      - name: Test ingredient totals, portions and rounding
+        run: npm test

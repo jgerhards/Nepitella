@@ -613,7 +613,9 @@ function rawSchema(id) {
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
-    } catch {}
+    } catch {
+      // Fall through to the legacy line-based format.
+    }
   }
   return lines(raw).map((line) => {
     const [name, type, ...description] = line.split("|").map((v) => v.trim());
@@ -1340,7 +1342,6 @@ function renderSections(d) {
     .join("");
 }
 async function copyPrompt(id) {
-  const f = state.formats.find((x) => x.id === id);
   await navigator.clipboard.writeText(
     "Transcribe the supplied recipe in its original language. Preserve quantities, timings and temperatures. Flag uncertainties. Include title, portions, ingredients and these sections:\n" +
       schema(id)
@@ -1903,7 +1904,9 @@ function parseIngredients(raw) {
     try {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
-    } catch {}
+    } catch {
+      // Fall through to the legacy line-based format.
+    }
   }
   return lines(raw).map((line) => {
     const [name, n, unit, policy, group, alias] = line
