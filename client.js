@@ -436,32 +436,92 @@ function managementLinks(dropdown = false) {
   );
 }
 function renderNavigation() {
-  el("nav").innerHTML =
-    btn(translate("Recipes"), "library()") +
-    (state.staff
-      ? btn(translate("Drafts"), "library(true)") +
-        btn(translate("Templates"), "templates()") +
-        (state.manager || state.manageLanguages
-          ? "<div class=manageMenu>" +
-            btn(translate("Management"), "management()") +
-            '<button class=manageToggle aria-label="' +
-            translate("Management menu") +
-            '" aria-expanded="false" aria-controls="manageChoices">▾</button><div class=manageOptions id=manageChoices hidden>' +
-            managementLinks(true) +
-            "</div></div>"
-          : "") +
-        btn(translate("+ New recipe"), "edit()", true)
-      : "") +
-    btn(translate("Preferences"), "preferences()");
-  bindManagementMenu();
+  const nav = el("nav");
+  nav.replaceChildren();
+  function menu(key, label, view, actions) {
+    const container = document.createElement("div");
+    container.className = "manageMenu";
+    container.innerHTML =
+      '<button class=manageToggle aria-expanded="false" aria-controls="' +
+      key +
+      'Choices">' +
+      esc(translate(label)) +
+      '</button><div class=manageOptions id="' +
+      key +
+      'Choices" hidden></div>';
+    nav.append(container);
+    const panel = el(key + "Choices");
+    for (const [title, action] of actions) {
+      const button = document.createElement("button");
+      button.textContent = translate(title);
+      button.onclick = action;
+      panel.append(button);
+    }
+    if (key === "manage")
+      panel.insertAdjacentHTML("beforeend", managementLinks(true));
+    bindHeaderMenu(container, view);
+  }
+  const recipes = () => library();
+  menu("recipes", "Recipes", recipes, [
+    ["View all", recipes],
+    ["Search", () => library(false, false, "search")],
+    ...(state.staff ? [["Create", () => edit()]] : []),
+  ]);
+  if (state.staff) {
+    const drafts = () => library(true);
+    menu("drafts", "Drafts", drafts, [
+      ["View all", drafts],
+      ["Search", () => library(true, false, "search")],
+    ]);
+    const formats = () => library(false, false, "templates");
+    menu("templates", "Templates", formats, [
+      ["View all", formats],
+      ["Search", () => library(false, false, "templateSearch")],
+      ["Create", () => templates()],
+    ]);
+    if (state.manager || state.manageLanguages)
+      menu("manage", "Management", management, [
+        ["Management overview", management],
+      ]);
+  }
+  nav.insertAdjacentHTML(
+    "beforeend",
+    btn(translate("Preferences"), "preferences()"),
+  );
+  const field = el("headerQuery");
+  field.placeholder = translate(
+    state.staff ? "Search recipes, drafts and templates" : "Search recipes",
+  );
+  field.setAttribute("aria-label", field.placeholder);
+  field.title = field.placeholder;
+  field.placeholder = translate("Search") + "…";
+  el("globalSearch")
+    .querySelector("button")
+    .setAttribute("aria-label", translate("Search"));
+  field.oninput = () => {
+    if (page?.name === "library" && page.args[2] === "all" && el("resultCount"))
+      app.oninput?.();
+  };
+  el("globalSearch").onsubmit = (e) => {
+    e.preventDefault();
+    closeMenus();
+    if (page?.name === "library" && page.args[2] === "all" && el("resultCount"))
+      app.oninput?.();
+    else library(false, false, "all", field.value.trim());
+  };
 }
-function bindManagementMenu() {
-  const menu = el("nav").querySelector(".manageMenu");
-  if (!menu) return;
+function closeMenus(except) {
+  el("nav")
+    .querySelectorAll(".manageMenu")
+    .forEach((menu) => {
+      if (menu !== except) menu.closeMenu?.();
+    });
+}
+function bindHeaderMenu(menu, view) {
   const toggle = menu.querySelector(".manageToggle"),
-    panel = el("manageChoices");
+    panel = menu.querySelector(".manageOptions");
   const group = panel.querySelector(".dictGroup"),
-    dict = el("dictChoices"),
+    dict = group?.querySelector(".dictOptions"),
     trigger = group?.querySelector(".dictToggle");
   function dictionaries(open) {
     if (!group) return;
@@ -484,6 +544,7 @@ function bindManagementMenu() {
     panel.hidden = !open;
     dictionaries(false);
     if (!open) return;
+    closeMenus(menu);
     const box = menu.getBoundingClientRect();
     panel.style.left =
       Math.max(
@@ -497,12 +558,31 @@ function bindManagementMenu() {
     );
   }
   menu.closeMenu = () => show(false);
-  toggle.onclick = (e) => show(panel.hidden || e.pointerType === "mouse");
+  let pointer = "";
+  toggle.onpointerdown = (e) => {
+    pointer = e.pointerType;
+  };
+  toggle.onclick = (e) => {
+    const type = e.pointerType || pointer;
+    pointer = "";
+    if (
+      type === "touch" ||
+      type === "pen" ||
+      (!type &&
+        e.detail > 0 &&
+        window.matchMedia?.("(pointer: coarse)").matches)
+    ) {
+      show(panel.hidden);
+    } else {
+      show(false);
+      view();
+    }
+  };
   menu.onpointerenter = (e) => {
     if (e.pointerType === "mouse" && panel.hidden) show(true);
   };
   menu.onpointerleave = (e) => {
-    if (e.pointerType === "mouse" && !menu.contains(document.activeElement))
+    if (e.pointerType === "mouse" && !panel.contains(document.activeElement))
       show(false);
   };
   menu.onfocusout = (e) => {
@@ -557,17 +637,26 @@ function bindManagementMenu() {
   };
 }
 document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest(".manageMenu"))
-    el("nav").querySelector(".manageMenu")?.closeMenu();
+  if (!e.target.closest(".manageMenu")) closeMenus();
 });
-window.addEventListener("resize", () =>
-  el("nav").querySelector(".manageMenu")?.closeMenu(),
-);
+window.addEventListener("resize", () => closeMenus());
 async function landing() {
   await library(false, true);
 }
-async function library(drafts = false, start = false) {
-  if (!(await navigate("library", drafts, start))) return;
+async function library(
+  drafts = false,
+  start = false,
+  mode = "browse",
+  initial = "",
+) {
+  const restoring = replaying;
+  if (!(await navigate("library", drafts, start, mode, initial))) return;
+  if (!restoring && (page.filters || page.advanced)) {
+    delete page.filters;
+    delete page.advanced;
+    delete page.mine;
+    history.replaceState(page, "");
+  }
   const requested = page;
   if (reviewing) {
     await post("review", { show: "no" });
@@ -579,6 +668,7 @@ async function library(drafts = false, start = false) {
   state = loaded;
   restoreTimers(state);
   renderNavigation();
+  if (mode !== "all") el("headerQuery").value = "";
   if (start) {
     const recent = state.rows.filter((x) => !x.draft).slice(0, 6);
     app.innerHTML =
@@ -586,7 +676,6 @@ async function library(drafts = false, start = false) {
       translate("My cookbook") +
       "</h1><div class=row>" +
       btn(translate("Browse recipes"), "library()", true) +
-      (state.staff ? btn(translate("New recipe"), "edit()") : "") +
       '</div></div><img src="/flower.png" alt=""></section><h2>' +
       translate(
         recent.length
@@ -597,73 +686,198 @@ async function library(drafts = false, start = false) {
     el("cards").innerHTML = cards(recent);
     return;
   }
+  const global = mode === "all";
+  const onlyTemplates = mode === "templates" || mode === "templateSearch";
+  const title = global
+    ? "Search results"
+    : onlyTemplates
+      ? "Templates"
+      : drafts
+        ? "Drafts"
+        : "Recipes";
+  const scopes = [
+    ["all", "All types"],
+    ["recipes", "Recipes"],
+    ["drafts", "Drafts"],
+    ["templates", "Templates"],
+  ];
+  const typeFilter =
+    global && state.staff
+      ? "<label>" +
+        translate("Type") +
+        '<select id="searchType">' +
+        scopes
+          .map(
+            ([key, label]) =>
+              '<option value="' + key + '">' + translate(label) + "</option>",
+          )
+          .join("") +
+        "</select></label>"
+      : "";
   app.innerHTML =
-    (state.review
+    (state.review && !global && !onlyTemplates
       ? btn(translate("Show hidden recipes"), "hiddenRecipes()") +
         "<div id=hiddenRows></div>"
       : "") +
     '<div class=row><h1 style="margin-right:auto">' +
-    (drafts ? translate("Drafts") : translate("My cookbook")) +
+    translate(title) +
     "</h1>" +
-    btn(translate("Export results"), "download(results)") +
-    '</div><input id=query placeholder="' +
-    translate("Search title, ingredients, tags or instructions…") +
-    '"><details><summary>' +
+    (global || onlyTemplates
+      ? ""
+      : btn(translate("Export results"), "download(results)")) +
+    "</div>" +
+    (global
+      ? ""
+      : '<input type=search id=query aria-label="' +
+        translate("Search") +
+        '" placeholder="' +
+        translate(
+          onlyTemplates
+            ? "Search templates"
+            : "Search title, ingredients, tags or instructions…",
+        ) +
+        '">') +
+    "<details id=advanced><summary>" +
     translate("Advanced search") +
     "</summary><div class=grid>" +
-    ["title", "tags", "category"]
-      .map((k) =>
-        input(
-          k,
-          {
-            title: translate("Title"),
-            tags: translate("Tags"),
-            category: translate("Category"),
-          }[k],
-        ),
-      )
-      .join("") +
-    input("after", translate("Added from"), "", "date") +
-    input("before", translate("Added through"), "", "date") +
+    typeFilter +
+    input(
+      "title",
+      translate(
+        onlyTemplates
+          ? "Template name"
+          : global
+            ? "Title or template name"
+            : "Title",
+      ),
+    ) +
+    (onlyTemplates || (global && state.staff)
+      ? input("fieldText", translate("Field name or description"))
+      : "") +
+    (onlyTemplates
+      ? ""
+      : input("tags", translate("Tags")) +
+        input("category", translate("Category")) +
+        input("after", translate("Added from"), "", "date") +
+        input("before", translate("Added through"), "", "date")) +
     "</div></details>" +
-    (drafts ? check("mine", translate("Only my drafts"), true) : "") +
-    "<div class=grid id=cards></div>";
-  const filters = ["query", "title", "category", "tags", "after", "before"];
-  for (const key of filters) el(key).value = page.filters?.[key] || "";
-  if (drafts) el("mine").checked = page.mine ?? true;
-  if (filters.slice(1).some((key) => val(key)))
-    app.querySelector("details").open = true;
+    (drafts && state.staff
+      ? check("mine", translate("Only my drafts"), false)
+      : "") +
+    "<p role=status id=resultCount></p><div id=cards></div>";
+  const fields = [
+    "title",
+    "category",
+    "tags",
+    "after",
+    "before",
+    "searchType",
+    "fieldText",
+  ].filter(el);
+  const query = el(global ? "headerQuery" : "query");
+  query.value = page.filters?.query ?? initial;
+  for (const key of fields)
+    if (page.filters?.[key] != null) el(key).value = page.filters[key];
+  if (el("mine")) el("mine").checked = page.mine ?? false;
+  el("advanced").open = page.advanced ?? false;
+  const thisPage = page;
+  el("advanced").ontoggle = () => {
+    if (page !== thisPage) return;
+    page.advanced = el("advanced").open;
+    history.replaceState(page, "");
+  };
   app.oninput = () => {
-    page.filters = Object.fromEntries(filters.map((key) => [key, val(key)]));
+    page.filters = {
+      query: query.value,
+      ...Object.fromEntries(fields.map((key) => [key, val(key)])),
+    };
+    page.advanced = el("advanced").open;
     page.mine = el("mine")?.checked;
     history.replaceState(page, "");
-    search(drafts);
+    search();
   };
-  search(drafts);
+  search();
+  if (mode === "search" || mode === "templateSearch") query.focus();
 }
 let results = [];
-function search(drafts) {
-  results = state.rows.filter(
-    (x) =>
-      x.draft === drafts &&
-      (!drafts || !el("mine").checked || x.owner === state.uid) &&
+function search() {
+  const [drafts, , mode] = page.args;
+  const global = mode === "all";
+  const kind = global
+    ? val("searchType") || "all"
+    : mode === "templates" || mode === "templateSearch"
+      ? "templates"
+      : drafts
+        ? "drafts"
+        : "recipes";
+  const query = val(global ? "headerQuery" : "query")
+    .trim()
+    .toLowerCase();
+  const includes = (text, term) =>
+    String(text || "")
+      .toLowerCase()
+      .includes(term);
+  const matches = (text, key) => includes(text, val(key).trim().toLowerCase());
+  const recipeKeys = ["category", "tags", "after", "before"];
+  if (global && state.staff) {
+    for (const key of recipeKeys)
+      el(key).closest("label").hidden = kind === "templates";
+    el("fieldText").closest("label").hidden = kind !== "templates";
+  }
+  const recipeFilters =
+    kind !== "templates" && recipeKeys.some((key) => val(key));
+  const formats =
+    state.staff && !recipeFilters && ["all", "templates"].includes(kind)
+      ? state.formats.filter((f) => {
+          if (!f.current || !matches(f.name, "title")) return false;
+          const descriptions = rawSchema(f.id)
+            .map((field) =>
+              [field.name, field.description, types[field.type]].join(" "),
+            )
+            .join(" ");
+          return (
+            (kind !== "templates" || matches(descriptions, "fieldText")) &&
+            includes(f.name + " " + descriptions, query)
+          );
+        })
+      : [];
+  results = state.rows.filter((x) => {
+    if (x.draft && !state.staff) return false;
+    if (kind !== "all" && kind !== (x.draft ? "drafts" : "recipes"))
+      return false;
+    return (
+      (!el("mine")?.checked || x.owner === state.uid) &&
       (!val("after") || x.date >= val("after")) &&
       (!val("before") || x.date <= val("before")) &&
-      ["query", "title", "tags", "category"].every((k) =>
-        (k === "query" ? Object.values(x.data).join(" ") : x.data[k] || "")
-          .toLowerCase()
-          .includes(val(k).toLowerCase()),
-      ),
-  );
+      ["title", "tags", "category"].every((key) => matches(x.data[key], key)) &&
+      includes(Object.values(x.data).join(" "), query)
+    );
+  });
+  const group = (label, content) =>
+    content
+      ? (global ? "<h2>" + translate(label) + "</h2>" : "") +
+        "<div class=grid>" +
+        content +
+        "</div>"
+      : "";
+  el("resultCount").textContent =
+    translate("Results") + " · " + (results.length + formats.length);
   el("cards").innerHTML =
-    cards(results) ||
-    "<section><h2>" +
-      (state.rows.length
-        ? translate("No matches")
-        : translate("Your cookbook is empty")) +
-      "</h2>" +
-      (state.staff ? btn(translate("Write a recipe"), "edit()", true) : "") +
-      "</section>";
+    group("Recipes", cards(results.filter((x) => !x.draft))) +
+      group("Drafts", cards(results.filter((x) => x.draft))) +
+      group(
+        "Templates",
+        formats
+          .map(
+            (f) =>
+              "<section><h2>" +
+              esc(f.name) +
+              "</h2>" +
+              btn(translate("View"), "templates(" + f.id + ")") +
+              "</section>",
+          )
+          .join(""),
+      ) || "<section>" + translate("No matches") + "</section>";
 }
 function cards(results) {
   return results
@@ -707,17 +921,19 @@ async function deleteDraft(id) {
     return;
   await post("delete_draft", { id, version: draft.version });
   state.rows = state.rows.filter((row) => row.id !== id);
-  if (el("mine")) search(true);
+  if (page.name === "library" && el("resultCount")) search();
 }
-async function templates() {
-  if (!(await navigate("templates"))) return;
+async function templates(id = "") {
+  if (!state.staff || !(await navigate("templates", id))) return;
   app.innerHTML =
     "<h1>" +
     translate("Templates") +
     "</h1><section>" +
     templatePanel() +
     "</section>";
-  openTemplate("");
+  await openTemplate(
+    state.formats.some((f) => f.id === id && f.current) ? id : "",
+  );
 }
 async function management() {
   if (!(await navigate("management"))) return;
@@ -1331,8 +1547,7 @@ async function saveFormat() {
   });
   el("templateEditor").dataset.initial = "";
   state = await post("load");
-  await templates();
-  await openTemplate(saved.id);
+  await templates(saved.id);
 }
 function sections(d) {
   if (!d.sections) return [];
@@ -3301,6 +3516,13 @@ function renderPreferences(
     ' <select id="interfaceLanguage">' +
     languageOptions(state.language, true) +
     "</select></label><p></p>" +
+    "<label>" +
+    translate("Theme") +
+    '<select id="themeChoice"><option value="light">' +
+    translate("Light") +
+    '</option><option value="dark">' +
+    translate("Dark") +
+    "</option></select></label><p></p>" +
     input(
       "offset",
       translate("Personal timer adjustment in seconds"),
@@ -3311,6 +3533,14 @@ function renderPreferences(
     check("sound", translate("Timer sound"), sound) +
     btn(translate("Save"), "savePrefs()", true) +
     "</section>";
+  el("themeChoice").value = document.body.classList.contains("dark")
+    ? "dark"
+    : "light";
+  el("themeChoice").onchange = () => {
+    localStorage.theme = val("themeChoice");
+    document.body.classList.toggle("dark", localStorage.theme === "dark");
+    feedback("Changes saved");
+  };
   el("interfaceLanguage").onchange = (e) => changeLanguage(e.target.value);
 }
 let languageSave = Promise.resolve();
@@ -3320,7 +3550,7 @@ function applyLanguage(language) {
   document.documentElement.lang = language;
   refreshTypes();
   renderNavigation();
-  el("themeButton").textContent = "◐ " + translate("Theme");
+
   el("logoutButton").textContent = translate("Sign out");
   if (el("interfaceLanguage")) {
     renderPreferences(val("offset"), el("sound").checked, val("timerExpiry"));

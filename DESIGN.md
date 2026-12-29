@@ -27,3 +27,5 @@ The Python audit excludes CVE-2026-137940 for pinned Pillow 13.0.0 only. The aff
 
 ## Local demo backup cleanup
 The demo-only backup-reset service owns the only archive mount. It runs without a network or encryption key and accepts no filenames. The web service connects via a private Unix socket after verifying all reset confirmations. The helper takes backup.sh's exclusive lock, snapshots regular UTC timestamp archives and waits for a commit signal. No signal means no deletion. Django sends the signal after the transaction commits. The lock prevents a pre-reset backup from being written during cleanup. Unrelated files, symlinks, backup.key, the lock and the cron schedule survive. An I/O error after commit cannot roll back the database. The UI warns when cleanup cannot be verified. Test only with disposable archives.
+
+Header search uses the account-scoped load endpoint and leaves temporary hidden-content review before searching. Staff see current templates and accessible drafts. Recipe and template filters use separate fields and browser history retains search state. Theme is a per-browser preference that applies immediately.

@@ -42,3 +42,5 @@
 - [ ] Require passing checks through GitHub branch rules before production. Review the Pillow advisory exception on every dependency update.
 - [x] Include local demo backup archives in the confirmed reset with locking and post-commit cleanup.
 - [x] Open Dictionaries to the side and support tapping into and back out of the submenu on phones.
+- [x] Use single-button, touch and keyboard accessible section menus. Keep Drafts limited to View all and Search.
+- [x] Move the theme into Preferences and add header search with grouped results and advanced filters.

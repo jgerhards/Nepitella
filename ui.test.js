@@ -15,7 +15,7 @@ const waitFor = async (condition) => {
 };
 function editor(t) {
   const dom = new JSDOM(
-    "<div id=app></div><div id=nav></div><div id=alert></div><div id=clock></div>",
+    "<div id=app></div><nav id=nav></nav><form id=globalSearch><input id=headerQuery><button></button></form><button id=logoutButton></button><div id=alert></div><div id=clock></div>",
     {
       runScripts: "outside-only",
       pretendToBeVisual: true,
@@ -169,11 +169,12 @@ test("Phone menu opens on tap and drills into dictionaries with a Back control",
     d = w.document;
   w.innerWidth = 375;
   await w.api.library();
-  const menu = d.querySelector(".manageToggle"),
-    panel = d.querySelector(".manageOptions"),
+  const menu = d.querySelector("[aria-controls=manageChoices]"),
+    panel = d.querySelector("#manageChoices"),
     trigger = d.querySelector(".dictToggle"),
     sub = d.querySelector(".dictOptions");
   assert.ok(panel.hidden);
+  menu.onpointerdown({ pointerType: "touch" });
   menu.click();
   assert.equal(menu.getAttribute("aria-expanded"), "true");
   trigger.click();
@@ -193,7 +194,9 @@ test("Dictionaries prefer the right side, flip near the edge and close with Esca
   const group = d.querySelector(".dictGroup"),
     dict = d.querySelector(".dictOptions");
   Object.defineProperty(dict, "offsetWidth", { value: 200 });
-  d.querySelector(".manageToggle").click();
+  d.querySelector("[aria-controls=manageChoices]").dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+  );
   for (const [left, toLeft] of [
     [220, false],
     [790, true],
@@ -207,4 +210,110 @@ test("Dictionaries prefer the right side, flip near the edge and close with Esca
     );
     assert.ok(dict.hidden);
   }
+});
+test("Single-button menus expose scoped actions, keyboard controls and no draft creation", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.library();
+  const actions = (key) =>
+    Array.from(
+      d.querySelectorAll("#" + key + "Choices>button"),
+      (x) => x.textContent,
+    );
+  assert.deepEqual(actions("drafts"), ["View all", "Search"]);
+  for (const name of ["templates", "recipes"])
+    assert.deepEqual(actions(name), ["View all", "Search", "Create"]);
+  assert.equal(d.querySelectorAll("#nav .manageMenu>button").length, 4);
+  const toggle = d.querySelector("[aria-controls=manageChoices]");
+  toggle.dispatchEvent(
+    new w.KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  assert.equal(d.activeElement.textContent, "Management overview");
+  d.activeElement.dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  assert.ok(d.querySelector("#manageChoices").hidden);
+  assert.equal(d.activeElement, toggle);
+  d.querySelector("#draftsChoices button:nth-child(2)").click();
+  await waitFor(() => d.querySelector("#mine"));
+  assert.equal(d.activeElement, d.querySelector("#query"));
+  assert.equal(d.querySelector("#mine").checked, false);
+  d.querySelector("#templatesChoices button:nth-child(2)").click();
+  await waitFor(() => d.querySelector("#fieldText"));
+  assert.match(d.querySelector("#cards").textContent, /Basic/);
+  d.querySelector("#templatesChoices button:last-child").click();
+  await waitFor(() => d.querySelector("#templateEditor"));
+  assert.equal(d.querySelector("#templateChoice").value, "");
+});
+test("Header search includes permitted drafts, recipes and current templates and restores advanced filters", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.rows = [false, true].map((draft, i) => ({
+    draft,
+    id: i + 1,
+    owner: 7,
+    date: "2026-02-01",
+    data: { title: draft ? "Cake draft" : "Cake", tags: "bake" },
+  }));
+  w.fixture.formats[0].name = "Cake format";
+  w.fixture.formats.push({
+    ...w.fixture.formats[0],
+    id: 2,
+    current: false,
+    name: "Retired cake",
+  });
+  await w.api.library();
+  d.querySelector("#headerQuery").value = "CAKE";
+  d.querySelector("#globalSearch").onsubmit({ preventDefault() {} });
+  await waitFor(() => d.querySelector("#searchType"));
+  const output = () => d.querySelector("#cards").textContent;
+  assert.match(
+    output(),
+    /Recipes.*Cake.*Drafts.*Cake draft.*Templates.*Cake format/,
+  );
+  d.querySelector("#searchType").value = "templates";
+  d.querySelector("#app").oninput();
+  assert.ok(d.querySelector("#tags").closest("label").hidden);
+  d.querySelector("#fieldText").value = "absent";
+  d.querySelector("#app").oninput();
+  assert.match(output(), /No matches/);
+  d.querySelector("#fieldText").value = "Steps";
+  d.querySelector("#app").oninput();
+  assert.match(output(), /Cake format/);
+  d.querySelector("#searchType").value = "all";
+  d.querySelector("#app").oninput();
+  assert.doesNotMatch(output(), /Retired/);
+  d.querySelector("#advanced").open = true;
+  d.querySelector("#searchType").value = "drafts";
+  d.querySelector("#app").oninput();
+  assert.match(output(), /Cake draft/);
+  assert.doesNotMatch(output(), /Templates|Recipes/);
+  await w.api.preferences();
+  w.history.back();
+  await waitFor(() => d.querySelector("#searchType"));
+  assert.equal(d.querySelector("#searchType").value, "drafts");
+  assert.equal(d.querySelector("#headerQuery").value, "CAKE");
+  w.fixture.staff = false;
+  await w.api.library(false, false, "all", "cake");
+  assert.doesNotMatch(output(), /Drafts|Templates|Cake draft|Cake format/);
+  assert.equal(d.querySelector("#recipesChoices").children.length, 2);
+  assert.equal(d.querySelector("#draftsChoices"), null);
+});
+test("Theme changes persist in Preferences and preserve other form edits", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.library();
+  assert.equal(d.querySelector("#themeButton"), null);
+  await w.api.preferences();
+  d.querySelector("#offset").value = "12";
+  const choice = d.querySelector("#themeChoice");
+  choice.value = "dark";
+  choice.onchange();
+  assert.ok(d.body.classList.contains("dark"));
+  assert.equal(w.localStorage.theme, "dark");
+  assert.equal(d.querySelector("#offset").value, "12");
 });

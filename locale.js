@@ -1,5 +1,20 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Search: "Suchen",
+  "View all": "Alle anzeigen",
+  Create: "Erstellen",
+  "Management overview": "Verwaltungsübersicht",
+  "Search recipes, drafts and templates":
+    "Rezepte, Entwürfe und Vorlagen suchen",
+  "Search recipes": "Rezepte suchen",
+  "Search templates": "Vorlagen suchen",
+  "All types": "Alle Typen",
+  "Title or template name": "Titel oder Vorlagenname",
+  "Field name or description": "Feldname oder Beschreibung",
+  "Search results": "Suchergebnisse",
+  Results: "Ergebnisse",
+  Dark: "Dunkel",
+  Light: "Hell",
   "Management menu": "Verwaltungsmenü",
   "Backup service unavailable or busy. Nothing was reset.":
     "Backup-Dienst nicht verfügbar oder beschäftigt. Nichts wurde zurückgesetzt.",
