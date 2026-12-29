@@ -19,7 +19,7 @@
 - [ ] Add local recipe translation with review and per-language content. Keep transcription manual via prompts for now.
 - [ ] Add portable import/export including images, and configurable scheduled/change-triggered backups, retention, off-host copies and tested restores.
 - [ ] Add browser regression coverage for clipboard, undo, timers, touch cooking and saving preferences. Test keyboard and screen-reader access.
-- [ ] Support compound timer durations and migrate legacy plain-text timers with user review.
+- [ ] Migrate legacy plain-text timers with user review.
 - [ ] Review storage for unused pasted photos and history retention.
 
 ## Delivered
@@ -29,3 +29,4 @@
 - [x] Edit transcription prompts per template version and copy from the recipe editor.
 - [x] Insert explicit timers or accept a duration suggestion while typing.
 - [x] Show save and error feedback at the bottom of the screen and indicate busy actions.
+- [x] Support colon durations, keyboard suggestions, timer insertion dialog, account-persistent timers and per-timer expiry overrides.

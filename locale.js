@@ -6,7 +6,19 @@ const translations = {
   "Insert timer": "Timer einfügen",
   "Timer? Enter to accept · Esc to dismiss":
     "Timer? Eingabe zum Annehmen · Esc zum Ablehnen",
-  "Duration (10 min, 30 sec, 1 h)": "Dauer (10 min, 30 sek, 1 h)",
+  "Duration (8:30min, 1:30h, 30 sec)": "Dauer (8:30min, 1:30h, 30 sek)",
+  "Start timer": "Timer starten",
+  "Timer started": "Timer gestartet",
+  Stop: "Stoppen",
+  "Continue below zero": "Ins Minus weiterlaufen",
+  "Remove at zero": "Bei null entfernen",
+  "Use my preference": "Meine Einstellung verwenden",
+  "When time runs out": "Nach Ablauf",
+  "Adjustment in seconds · blank uses your default":
+    "Korrektur in Sekunden · leer für Standardwert",
+  "Stop a timer before starting another.": "Vor dem Start einen Timer stoppen.",
+  "Check timer duration and adjustment (±86400 seconds).":
+    "Dauer und Korrektur prüfen (±86400 Sekunden).",
   "Transcription prompt · leave blank for automatic text":
     "Transkriptionsprompt · für automatischen Text leer lassen",
   "Generate from fields": "Aus Feldern erstellen",

@@ -43,3 +43,10 @@ Paste multiple lines into an ingredient name box, for example “250 g flour”,
 Use Insert timer or type 10 min and accept with Enter. Escape or further typing leaves plain text. Only explicit markers like [timer:10 min] create timer buttons, so edit old plain-text durations to enable them.
 
 In Templates, Generate from fields fills the prompt box for review. Edit and save a version to override that template's prompt. Clear the box to use automatic generation. Copy transcription prompt in the recipe editor uses the selected template.
+
+## Timers
+In an Instructions step type 8:30min (eight minutes and thirty seconds) or 1:30h (one hour and thirty minutes). Enter accepts the suggestion, Escape or more typing dismisses it. Alternatively, select text and choose Insert timer. The second component must have two digits between 00 and 59.
+
+Click a timer in cooking mode to start it. Preferences sets your default adjustment and expiry behavior. The start dialog remembers separate overrides per timer within each step. Blank adjustment uses your default. Timers continue below zero until stopped unless you choose Remove at zero. Changing preferences affects future starts only.
+
+New timers are saved to your account. Reopen or refresh to see elapsed time, including on another device. A closed tab cannot sound an alarm. Old browser-only timers are not imported.
