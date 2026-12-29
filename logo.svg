@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Nepitella</title>
   <g fill="none" stroke="#517b38" stroke-width="2.3" stroke-linecap="round">
-    <path d="M7 59Q36 44 49 9M24 47Q19 37 10 31M26 45Q45 40 56 44M40 27L39 16M43 22L54 19"/>
+    <path d="M7 59Q36 44 49 9M24 47Q19 37 10 31M40 27L39 16M43 22L54 19"/>
   </g>
   <path fill="#638e3c" d="M24 46C9 48 7 37 4 29Q23 30 24 46M30 41Q40 24 59 34Q48 45 30 41"/>
   <path fill="#86ac49" d="M31 39Q14 31 21 13Q36 20 31 39M27 46Q39 39 52 51Q36 55 27 46"/>
