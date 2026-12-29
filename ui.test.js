@@ -337,16 +337,54 @@ test("Only Preferences controls visibility and list creation is scoped", async (
   w.request = async (action, fields) => {
     calls.push([action, fields.setting, fields.enabled]);
     if (fields.setting === "hideOwn") throw new Error("Denied");
-    return { ...w.fixture, showOthers: true };
+    return { ...w.fixture, showOthers: fields.enabled === "yes" };
   };
-  d.querySelector("#showOthers").click();
+  const toggle = d.querySelector("#showOthers");
+  toggle.click();
+  assert.match(
+    d.querySelector("dialog.confirmation p")?.textContent || "",
+    /spoil a surprise/,
+  );
+  assert.deepEqual(calls, []);
+  d.querySelector("dialog").close("cancel");
+  await waitFor(() => !toggle.disabled);
+  assert.equal(toggle.checked, false);
+  assert.deepEqual(calls, []);
+  toggle.click();
+  d.querySelector("dialog").close("yes");
   await waitFor(() => !d.querySelector("#hideOwn").disabled);
-  assert.ok(d.querySelector("#showOthers").checked);
+  assert.ok(toggle.checked);
+  toggle.click();
+  assert.equal(d.querySelector("dialog"), null);
+  await waitFor(() => !toggle.disabled);
+  assert.equal(toggle.checked, false);
   d.querySelector("#hideOwn").click();
   await waitFor(() => !d.querySelector("#hideOwn").disabled);
   assert.equal(d.querySelector("#hideOwn").checked, false);
   assert.deepEqual(calls, [
     ["visibility", "showOthers", "yes"],
+    ["visibility", "showOthers", "no"],
     ["visibility", "hideOwn", "yes"],
   ]);
+});
+
+test("Filled buttons keep white text in both themes, including dialog confirmations", () => {
+  const css = readFileSync("base.html", "utf8")
+    .split("<style>")[1]
+    .split("</style>")[0];
+  const dom = new JSDOM(
+    "<style>" +
+      css +
+      "</style><button class=active></button><dialog open><div class=row><button></button><button class=primary></button></div></dialog>",
+  );
+  const w = dom.window;
+  for (const theme of ["", "dark"]) {
+    w.document.body.className = theme;
+    for (const button of w.document.querySelectorAll(".active,.primary")) {
+      const style = w.getComputedStyle(button);
+      assert.equal(style.color, "rgb(255, 255, 255)");
+      assert.equal(style.backgroundColor, "rgb(41, 76, 51)");
+    }
+  }
+  w.close();
 });

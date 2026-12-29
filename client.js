@@ -3582,6 +3582,16 @@ async function changeVisibility(setting) {
   const keys = ["showOthers", "hideOwn"];
   for (const key of keys) if (el(key)) el(key).disabled = true;
   try {
+    if (
+      setting === "showOthers" &&
+      el(setting).checked &&
+      !(await ask(
+        translate(
+          "Show hidden recipes of other users? You might spoil a surprise.",
+        ),
+      ))
+    )
+      return;
     const loaded = await post("visibility", { setting, enabled: yes(setting) });
     for (const key of [...keys, "rows", "review"]) state[key] = loaded[key];
     current = null;
