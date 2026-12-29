@@ -87,4 +87,10 @@ dialog{max-width:min(94vw,540px);color:var(--ink);background:var(--panel);border
 .drill .dictBack{display:block;color:var(--leaf)}
 .drill .dictOptions{position:static;box-shadow:none;padding:0;min-width:0;width:100%;border:0}
 @media(max-width:600px),(pointer:coarse){.manageToggle,.manageMenu>button:first-child{min-width:44px;min-height:44px}}@media(max-width:600px){.manageOptions{width:min(17rem,calc(100vw - 16px));max-height:60dvh;overflow-y:auto}}
-.ingredientHint{font-size:.9em;padding:3px 8px}</style><body><script>document.body.classList.toggle('dark',localStorage.theme==='dark'||(!localStorage.theme&&matchMedia('(prefers-color-scheme:dark)').matches))</script>
+.ingredientHint{font-size:.9em;padding:3px 8px}.menuSearch{display:flex;width:min(16rem,calc(100vw - 42px));align-items:center;margin:0}
+.menuSearch input{width:100%;min-width:0;margin:0;min-height:44px;font-size:16px;border-radius:10px 0 0 10px}
+.menuSearch button{display:grid;place-items:center;min-width:44px;border-radius:0 10px 10px 0}
+label.prefRow{display:grid;grid-template-columns:1fr minmax(0,45%);align-items:center;gap:12px}
+.prefRow select{width:100%;min-width:0;justify-self:end;margin-inline:0}
+.visibilityPrefs{display:grid;gap:10px;margin:18px 0}
+</style><body><script>document.body.classList.toggle('dark',localStorage.theme==='dark'||(!localStorage.theme&&matchMedia('(prefers-color-scheme:dark)').matches))</script>

@@ -74,3 +74,9 @@ See AGENTS.md for required regression tests. GitHub Actions runs on PRs, weekly 
 Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type and title. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
 
 Recipes and Templates each offer View all, Search and Create for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. Change the theme in Preferences. The choice applies immediately on this browser.
+
+### Search and visibility
+
+Type in a section menu and press Enter to search that section. View all also offers creation for recipes and templates to maintainers.
+
+In Preferences, maintainers can hide their own private recipes and drafts. Authorized reviewers can independently show other users’ hidden recipes. Each checkbox applies immediately until unchecked or signed out. Before lending the screen, close other tabs with previously opened recipes. Anyone using the signed-in account can change these settings.
