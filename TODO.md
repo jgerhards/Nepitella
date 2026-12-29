@@ -35,3 +35,4 @@
 - [x] Add a seeded amount dictionary with literal and bounded regex entries.
 - [x] Add management shortcuts on hover and keyboard focus.
 - [x] Replace native in-app confirmations with centered themed dialogs.
+- [x] Warn before leaving unsaved Preferences, continue to the destination after saving, and support Ctrl+S or Cmd+S.

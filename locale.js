@@ -1,5 +1,8 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Leave anyway": "Trotzdem verlassen",
+  "You have unsaved preferences. Save before leaving?":
+    "Du hast ungespeicherte Einstellungen. Vor dem Verlassen speichern?",
   Confirm: "Bestätigen",
   Add: "Hinzufügen",
   Back: "Zurück",

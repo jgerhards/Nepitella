@@ -271,7 +271,15 @@ function showError(message, success = false) {
 }
 window.onunhandledrejection = (e) => showError(e.reason.message);
 window.onbeforeunload = (e) => {
-  if (dirty || saving || uploads || templateChanged()) e.preventDefault();
+  if (
+    dirty ||
+    saving ||
+    uploads ||
+    templateChanged() ||
+    preferencesChanged() ||
+    pendingPreferences
+  )
+    e.preventDefault();
 };
 const routes = {
   library,
@@ -345,7 +353,10 @@ window.addEventListener("popstate", async (e) => {
     navButtons();
   }
 });
-function ask(message) {
+async function ask(message) {
+  return (await askChoice(message)) === "yes";
+}
+function askChoice(message, action = "Confirm", discard = false) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "confirmation";
@@ -353,13 +364,19 @@ function ask(message) {
     dialog.innerHTML =
       '<form method="dialog"><p></p><div class=row><button value="cancel" autofocus>' +
       esc(translate("Cancel")) +
-      '</button><button class=primary value="yes">' +
-      esc(translate("Confirm")) +
+      "</button>" +
+      (discard
+        ? '<button value="discard">' +
+          esc(translate("Leave anyway")) +
+          "</button>"
+        : "") +
+      '<button class=primary value="yes">' +
+      esc(translate(action)) +
       "</button></div></form>";
     dialog.querySelector("p").textContent = message;
     dialog.onclose = () => {
       dialog.remove();
-      resolve(dialog.returnValue === "yes");
+      resolve(dialog.returnValue);
     };
     document.body.append(dialog);
     dialog.showModal();
@@ -367,6 +384,7 @@ function ask(message) {
 }
 async function leave() {
   if (uploads || saving || document.querySelector("dialog[open]")) return false;
+  if (el("interfaceLanguage") && !(await leavePreferences())) return false;
   if (dirty || templateChanged()) {
     clearTimeout(autosave);
     if (!(await ask(translate("Discard unsaved changes?")))) {
@@ -2949,10 +2967,68 @@ function changeLanguage(language) {
       }
     });
 }
-async function savePrefs() {
+let pendingPreferences = null;
+function preferencesChanged() {
+  return (
+    !!el("interfaceLanguage") &&
+    (val("offset") !== String(state.offset) ||
+      val("timerExpiry") !== (state.overrides._timers?.expiry || "keep") ||
+      el("sound").checked !== (localStorage.sound !== "off"))
+  );
+}
+async function leavePreferences() {
+  if (pendingPreferences && !(await pendingPreferences)) return false;
+  if (!preferencesChanged()) return true;
+  const choice = await askChoice(
+    translate("You have unsaved preferences. Save before leaving?"),
+    "Save",
+    true,
+  );
+  if (choice === "discard") {
+    renderPreferences(state.offset, localStorage.sound !== "off");
+    return true;
+  }
+  return choice === "yes" && (await savePrefs()) && !preferencesChanged();
+}
+async function signOut() {
+  if (el("interfaceLanguage") && !(await leavePreferences())) return;
+  await post("logout");
+  location.reload();
+}
+document.addEventListener("keydown", (event) => {
+  if (
+    !el("interfaceLanguage") ||
+    !(event.ctrlKey || event.metaKey) ||
+    event.key.toLowerCase() !== "s" ||
+    event.altKey ||
+    event.shiftKey
+  )
+    return;
+  event.preventDefault();
+  if (!event.repeat && !document.querySelector("dialog[open]")) savePrefs();
+});
+function savePrefs() {
+  pendingPreferences ??= persistPreferences()
+    .then(() => true)
+    .catch((error) => {
+      showError(error.message);
+      return false;
+    })
+    .finally(() => {
+      pendingPreferences = null;
+    });
+  return pendingPreferences;
+}
+async function persistPreferences() {
   const sound = yes("sound") === "yes" ? "on" : "off";
-  const offset = +val("offset");
+  const field = el("offset");
+  if (field.validity.badInput)
+    throw Error("Check timer duration and adjustment (±86400 seconds).");
+  const raw = field.value;
+  const offset = +raw;
   const result = await post("timer", { offset, expiry: val("timerExpiry") });
+  if (el("offset") === field && field.value === raw)
+    field.value = String(offset);
   state.offset = offset;
   state.overrides = result.overrides;
   localStorage.sound = sound;
