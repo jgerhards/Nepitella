@@ -4314,6 +4314,26 @@ async function catalogChange(op, old, name, choices = [], kind = "category") {
   const loaded = await post("load");
   if (view !== page) return;
   state = loaded;
+  if (view.name === "library") {
+    drawTree(false);
+    el("cards").innerHTML = cards(
+      state.rows.filter((x) => !x.draft).slice(0, 6),
+    );
+    return;
+  }
+  if (op === "move") {
+    const expanded = (page.expanded || []).map((path) =>
+      inFolder(path, old) ? name + path.slice(old.length) : path,
+    );
+    const parts = name.split("/");
+    page.expanded = [
+      ...new Set([
+        ...expanded,
+        ...parts.map((_, i) => parts.slice(0, i + 1).join("/")),
+      ]),
+    ];
+    replacePage();
+  }
   await redraw(kind === "tags" ? tagDictionary : categories);
 }
 function decision(row, choice = "keep") {
@@ -4472,7 +4492,8 @@ function drawTree(manage) {
     recipes = state.rows.filter((x) => !x.draft);
   const folders = new Map(),
     selection = new Set();
-  let source = null,
+  let moving = null,
+    source = null,
     anchor = null;
   root.innerHTML = "<h2>" + translate("Categories") + "</h2>";
   const toolbar = document.createElement("div");
@@ -4487,6 +4508,21 @@ function drawTree(manage) {
       translate("Delete selected") +
       "</button>";
     root.append(toolbar);
+    const top = document.createElement("div");
+    top.id = "topDrop";
+    top.textContent = translate("Move to top level");
+    top.hidden = true;
+    toolbar.append(top);
+    top.ondragover = (e) => {
+      if (moving) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+      }
+    };
+    top.ondrop = (e) => {
+      e.preventDefault();
+      if (moving) dropFolder("");
+    };
     for (const path of paths) {
       el("parentFolder").add(new Option(path, path));
       el("destination").add(new Option(path, path));
@@ -4510,6 +4546,18 @@ function drawTree(manage) {
     const buttons = toolbar.querySelectorAll("button");
     buttons[0].disabled = !selection.size || !paths.length;
     buttons[1].disabled = !selection.size;
+  }
+  function stopMoving() {
+    moving = null;
+    el("topDrop").hidden = true;
+    root
+      .querySelectorAll(".dropHere")
+      .forEach((node) => node.classList.remove("dropHere"));
+  }
+  function dropFolder(path) {
+    const from = moving;
+    stopMoving();
+    return moveFolder(from, path, from.split("/").pop());
   }
   function assign(path) {
     if (path && selection.size)
@@ -4555,8 +4603,28 @@ function drawTree(manage) {
       }
     };
     if (manage && path) {
+      summary.draggable = true;
+      summary.ondragstart = (e) => {
+        moving = path;
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", path);
+        el("topDrop").hidden = false;
+      };
+      summary.ondragend = stopMoving;
+      folder.ondragleave = (e) => {
+        if (!folder.contains(e.relatedTarget))
+          summary.classList.remove("dropHere");
+      };
       folder.ondragover = (e) => {
         e.stopPropagation();
+        if (moving) {
+          if (!inFolder(path, moving)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            summary.classList.add("dropHere");
+          }
+          return;
+        }
         if (selection.size) {
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
@@ -4565,6 +4633,7 @@ function drawTree(manage) {
       folder.ondrop = (e) => {
         e.stopPropagation();
         e.preventDefault();
+        if (moving) return dropFolder(path);
         assign(path);
       };
       const tools = document.createElement("div");
@@ -4587,7 +4656,10 @@ function drawTree(manage) {
           path,
           true,
         );
-      tools.append(add, del);
+      const rename = document.createElement("button");
+      rename.textContent = translate("Rename or move");
+      rename.onclick = () => editFolder(path);
+      tools.append(add, rename, del);
       folder.append(tools);
     }
     members.forEach((row, i) => {
@@ -4642,10 +4714,179 @@ function drawTree(manage) {
           if (page.name === "library") read(row.id);
         };
       }
+      bindTreeMenu(button, row, path);
       line.append(button);
       folder.append(line);
     });
   }
+}
+
+function treeDialog(title, body) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "treeDialog";
+    dialog.setAttribute("aria-labelledby", "treeTitle");
+    dialog.innerHTML =
+      "<form method=dialog><h2 id=treeTitle>" +
+      esc(title) +
+      "</h2>" +
+      body +
+      "<button value=cancel formnovalidate>" +
+      translate("Cancel") +
+      "</button></form>";
+    dialog.onclose = () => {
+      const result = {
+        action: dialog.returnValue,
+        name: val("treeName").trim(),
+        parent: val("treeParent"),
+      };
+      dialog.remove();
+      resolve(result);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector("input")?.select();
+  });
+}
+async function treeRecipeMenu(row, path) {
+  const actions = [
+    "Open",
+    ...(state.staff ? ["Edit"] : []),
+    ...(state.manager ? ["Rename", "Delete"] : []),
+  ];
+  const { action } = await treeDialog(
+    row.data.title,
+    actions
+      .map(
+        (a) => '<button value="' + a + '">' + esc(translate(a)) + "</button>",
+      )
+      .join(""),
+  );
+  if (action === "Open") return read(row.id);
+  if (action === "Edit" && state.staff) return edit(row.id);
+  if (!state.manager) return;
+  if (action === "Delete") return removeRecipes([row], path, false);
+  if (action === "Rename") {
+    const { action: save, name } = await treeDialog(
+      translate("Rename"),
+      input("treeName", translate("Title"), row.data.title) +
+        "<button class=primary value=save>" +
+        translate("Save") +
+        "</button>",
+    );
+    if (save === "save" && name !== row.data.title)
+      await catalogChange("title", "", name, [decision(row)]);
+  }
+}
+function bindTreeMenu(button, row, path) {
+  let timer,
+    origin,
+    held = false;
+  function cancel() {
+    clearTimeout(timer);
+    origin = null;
+  }
+  function open() {
+    cancel();
+    if (!button.isConnected || document.querySelector("dialog[open]")) return;
+    treeRecipeMenu(row, path);
+  }
+  button.setAttribute("aria-haspopup", "dialog");
+  // A synthetic click on release would otherwise hit the newly opened dialog.
+  button.addEventListener(
+    "touchend",
+    (e) => {
+      if (held && e.cancelable) e.preventDefault();
+    },
+    { passive: false },
+  );
+  button.oncontextmenu = (e) => {
+    if (origin) held = true;
+    e.preventDefault();
+    open();
+  };
+  button.onkeydown = (e) => {
+    if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+      e.preventDefault();
+      open();
+    }
+  };
+  button.onpointerdown = (e) => {
+    held = false;
+    cancel();
+    if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+    origin = [e.clientX, e.clientY];
+    timer = setTimeout(() => {
+      held = true;
+      open();
+    }, 550);
+  };
+  button.onpointermove = (e) => {
+    if (origin && Math.hypot(e.clientX - origin[0], e.clientY - origin[1]) > 10)
+      cancel();
+  };
+  button.onpointerup = button.onpointercancel = button.onpointerleave = cancel;
+  button.addEventListener(
+    "click",
+    (e) => {
+      if ((held && e.detail) || document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        held = false;
+      }
+    },
+    true,
+  );
+}
+function inFolder(path, folder) {
+  return path === folder || path.startsWith(folder + "/");
+}
+async function moveFolder(path, parent, label) {
+  const target = (parent ? parent + "/" : "") + label;
+  if (!label || label.includes("/") || inFolder(parent, path)) {
+    showError(translate("Invalid category name or parent"));
+    return;
+  }
+  if (target === path) return;
+  const affected = state.rows.filter((row) =>
+    lines(row.data.category).some((p) => inFolder(p.trim(), path)),
+  );
+  await catalogChange(
+    "move",
+    path,
+    target,
+    affected.map((row) => decision(row)),
+  );
+}
+async function editFolder(path) {
+  const parent = path.split("/").slice(0, -1).join("/");
+  const result = await treeDialog(
+    translate("Rename or move"),
+    input("treeName", translate("Category"), path.split("/").pop()) +
+      "<label>" +
+      translate("Parent category") +
+      '<select id=treeParent><option value="">' +
+      translate("Top level") +
+      "</option>" +
+      state.categories
+        .filter((p) => !inFolder(p, path))
+        .map(
+          (p) =>
+            '<option value="' +
+            esc(p) +
+            '" ' +
+            (p === parent ? "selected" : "") +
+            ">" +
+            esc(p) +
+            "</option>",
+        )
+        .join("") +
+      "</select></label><button class=primary value=save>" +
+      translate("Save") +
+      "</button>",
+  );
+  if (result.action === "save")
+    await moveFolder(path, result.parent, result.name);
 }
 
 startApp();

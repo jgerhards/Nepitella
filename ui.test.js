@@ -826,3 +826,93 @@ test("Control selection and dragging add placements without dropping the origina
   );
   await waitFor(() => !buttons[0].isConnected);
 });
+async function treeFixture(t) {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.categories = ["Food", "Fruit", "Fruit/Pears"];
+  w.fixture.rows = [
+    {
+      id: 7,
+      version: 3,
+      date: "2026-01-01",
+      data: { title: "Pear", category: "Fruit/Pears" },
+    },
+  ];
+  await w.api.categories();
+  const requests = [];
+  w.request = async (a, data) => {
+    if (a === "catalog") requests.push(data);
+    return w.fixture;
+  };
+  return { w, d, requests, button: d.querySelector(".treeRecipe") };
+}
+test("Folder drag and rename move the entire branch, excluding descendants as parents", async (t) => {
+  const { d, requests } = await treeFixture(t);
+  const fruit = d.querySelector('details[data-path="Fruit"]');
+  const summary = fruit.querySelector("summary");
+  assert.equal(
+    d.querySelector('details[data-path=""] summary').draggable,
+    false,
+  );
+  summary.ondragstart({ dataTransfer: { setData() {} } });
+  await d
+    .querySelector('details[data-path="Food"]')
+    .ondrop({ stopPropagation() {}, preventDefault() {} });
+  assert.equal(requests[0].name, "Food/Fruit");
+  assert.equal(requests[0].op, "move");
+  assert.equal(JSON.parse(requests[0].choices)[0].id, 7);
+  const fresh = d.querySelector('details[data-path="Fruit"]');
+  fresh.querySelectorAll("button")[1].click();
+  assert.deepEqual(
+    Array.from(d.querySelectorAll("#treeParent option"), (x) => x.value),
+    ["", "Food"],
+  );
+  d.querySelector("#treeName").value = "Produce";
+  d.querySelector("dialog").close("save");
+  await waitFor(() => requests.length === 2);
+  assert.equal(requests[1].name, "Produce");
+});
+test("Recipe context actions rename and retain the standard delete decision", async (t) => {
+  const { w, d, requests, button } = await treeFixture(t);
+  button.dispatchEvent(new w.MouseEvent("contextmenu"));
+  assert.deepEqual(
+    Array.from(d.querySelectorAll("dialog button"), (b) => b.value),
+    ["Open", "Edit", "Rename", "Delete", "cancel"],
+  );
+  d.querySelector("dialog").close("Rename");
+  await waitFor(() => d.querySelector("#treeName"));
+  d.querySelector("#treeName").value = "Pie";
+  d.querySelector("dialog").close("save");
+  await waitFor(() => !button.isConnected);
+  assert.equal(requests[0].op, "title");
+  assert.equal(requests[0].name, "Pie");
+  d.querySelector(".treeRecipe").dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "F10", shiftKey: true }),
+  );
+  d.querySelector("dialog").close("Delete");
+  await waitFor(() => d.querySelector("dialog [value=keep]"));
+  d.querySelector("dialog").close("cancel");
+  assert.equal(requests.length, 1);
+});
+test("Touch scroll cancels the long press and visitors only get Open", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.staff = false;
+  w.fixture.manager = false;
+  await w.api.library(false, true);
+  const button = d.querySelector(".treeRecipe"),
+    touch = { pointerType: "touch", clientX: 0, clientY: 0 };
+  button.onpointerdown(touch);
+  button.onpointermove({ ...touch, clientY: 25 });
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(d.querySelector("dialog"), null);
+  button.onpointerdown(touch);
+  await waitFor(() => d.querySelector("dialog"));
+  const release = new w.Event("touchend", { cancelable: true });
+  button.dispatchEvent(release);
+  assert.equal(release.defaultPrevented, true);
+  assert.deepEqual(
+    Array.from(d.querySelectorAll("dialog button"), (b) => b.value),
+    ["Open", "cancel"],
+  );
+  d.querySelector("dialog").close("cancel");
+});

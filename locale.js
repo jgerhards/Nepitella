@@ -1,5 +1,12 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Invalid category name or parent":
+    "Ungültiger Kategoriename oder übergeordnete Kategorie",
+  "Move to top level": "Auf oberste Ebene verschieben",
+  "Rename or move": "Umbenennen oder verschieben",
+  Open: "Öffnen",
+  Delete: "Löschen",
+  Rename: "Umbenennen",
   Categories: "Kategorien",
   "Create new": "Neu erstellen",
   Uncategorized: "Ohne Kategorie",

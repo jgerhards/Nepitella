@@ -162,3 +162,67 @@ class CatalogTests(TestCase):
         )
         self.assertEqual(self.change("remove", "Quick", kind="tags").status_code, 409)
         self.assertEqual(self.api("load").json()["tagNames"], ["Quick"])
+
+    def test_move_branch(self):
+        for path in ["Fruit", "Fruit/Pears", "Fruit/Empty", "Food"]:
+            CatalogEntry.objects.create(kind="category", name=path)
+        draft = Recipe.objects.create(
+            owner=self.user, parent=self.recipe, data={"category": "Fruit/Pears"}
+        )
+        self.assertEqual(
+            self.change("move", "Fruit", name="Food/Fresh").status_code, 409
+        )
+        choices = json.dumps(
+            [{"id": r.pk, "version": 0, "choice": "keep"} for r in (draft, self.recipe)]
+        )
+        self.assertEqual(
+            self.api(
+                op="move",
+                kind="category",
+                old="Fruit",
+                name="Food/Fresh",
+                choices=choices,
+            ).status_code,
+            200,
+        )
+        draft.refresh_from_db()
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.data["category"], "Food/Fresh/Pears\nQuick")
+        self.assertEqual(draft.data["category"], "Food/Fresh/Pears")
+        self.assertEqual(draft.base, self.recipe.version)
+        self.assertEqual(
+            self.api("load").json()["categories"],
+            ["Food", "Food/Fresh", "Food/Fresh/Empty", "Food/Fresh/Pears", "Quick"],
+        )
+
+    def test_move_guards(self):
+        for name, status in [
+            ("Fruit/Pears/Fruit", 400),
+            ("quick", 409),
+            ("Uncategorized", 400),
+            ("Missing/Fruit", 400),
+        ]:
+            self.assertEqual(
+                self.change("move", "Fruit", name=name).status_code, status
+            )
+        self.assertEqual(self.change("move", "Fruit", name="Produce").status_code, 200)
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.data["category"], "Produce/Pears\nQuick")
+        Recipe.objects.create(
+            owner=User.objects.create_user("other"),
+            private=True,
+            data={"category": "Produce"},
+        )
+        self.assertEqual(self.change("move", "Produce", name="Fruit").status_code, 409)
+
+    def test_title_and_permissions(self):
+        self.assertEqual(self.change("title", "", name=" ").status_code, 400)
+        self.assertEqual(self.change("title", "", name="Green pear").status_code, 200)
+        self.assertEqual(self.change("title", "", name="Stale").status_code, 409)
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.data["title"], "Green pear")
+        self.assertEqual(self.recipe.revision_set.count(), 1)
+        self.pref.manager = False
+        self.pref.save()
+        for op in ("title", "move"):
+            self.assertEqual(self.change(op, "Fruit", name="Other").status_code, 403)

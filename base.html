@@ -188,6 +188,15 @@ label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:c
 #description,#templateDescription{min-height:4rem;height:5rem}
 #templateHint{max-width:28rem;overflow-wrap:anywhere}
 @media(max-width:760px){.cookbook{grid-template-columns:minmax(0,1fr)}.cookbook #folders{max-height:45vh}.treeTools{position:static}}
+
+.treeDialog{width:min(92vw,26rem)}
+.treeDialog form{display:grid;gap:.55rem}
+.treeDialog h2{margin:0 0 .4rem}
+.treeDialog button{min-height:44px}
+.treeRecipe{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#folders summary[draggable=true]{cursor:grab}
+#folders summary.dropHere,#topDrop{background:var(--soft);outline:2px dashed var(--leaf)}
+#topDrop{position:absolute;inset:0;z-index:2;padding:.65rem;text-align:center}.treeTools:has(#topDrop:not([hidden])){position:sticky}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
