@@ -72,7 +72,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -631,4 +631,72 @@ test("Search survives a reload in the same history entry without leaking into li
   await w.api.startApp();
   assert.equal(d.querySelector("#headerQuery").value, "");
   assert.equal(d.querySelector("#category").value, "");
+});
+
+test("Prompt is generated from current fields and saves in place on Yes", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.templates(1);
+  const rows = d.querySelector("#templateRows");
+  rows.querySelector("textarea").value = "List all herbs";
+  w.api.showPrompt();
+  const draft = d.querySelector("#promptDraft");
+  assert.match(
+    draft.value,
+    /Nepitella[\s\S]+Food[\s\S]+List all herbs[\s\S]+FORMATTING[\s\S]+timer:/,
+  );
+  draft.value = "Only this recipe template";
+  let sent;
+  w.request = async (action, fields) => {
+    assert.equal(action, "format");
+    sent = fields;
+    return { id: 2 };
+  };
+  const button = (label) =>
+    Array.from(d.querySelectorAll(".promptDialog button")).find(
+      (b) => b.textContent === label,
+    );
+  button("Exit").click();
+  assert.equal(d.querySelector("dialog.confirmation button").textContent, "No");
+  d.querySelector("dialog.confirmation").close("yes");
+  await waitFor(() => !d.querySelector("#promptDraft"));
+  assert.equal(JSON.parse(sent.fields)[0].prompt, draft.value);
+  assert.equal(rows, d.querySelector("#templateRows"));
+  assert.equal(w.location.pathname, "/templates/2/edit/");
+  w.api.showPrompt();
+  assert.equal(d.querySelector("#promptDraft").value, draft.value);
+  d.querySelector("#promptDraft").value = "discard";
+  button("Exit").click();
+  d.querySelector("dialog.confirmation").close("cancel");
+  await waitFor(() => !d.querySelector("#promptDraft"));
+  w.api.showPrompt();
+  assert.equal(d.querySelector("#promptDraft").value, draft.value);
+  button("Exit").click();
+  assert.equal(d.querySelector("dialog"), null);
+});
+test("Prompt save errors preserve edits and retry can restore automatic generation", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.templates(1);
+  w.api.showPrompt();
+  const draft = d.querySelector("#promptDraft");
+  draft.value = "retry me";
+  w.request = async () => {
+    throw new Error("Conflict");
+  };
+  const save = d.querySelector(".promptDialog .primary");
+  await save.onclick();
+  assert.equal(
+    d.querySelector(".promptDialog [role=status]").textContent,
+    "Conflict",
+  );
+  assert.equal(draft.value, "retry me");
+  w.request = async () => ({ id: 2 });
+  await save.onclick();
+  w.api.showPrompt();
+  d.querySelector("#promptDraft").value = "";
+  w.request = async () => ({ id: 3 });
+  await d.querySelector(".promptDialog .primary").onclick();
+  w.api.showPrompt();
+  assert.match(d.querySelector("#promptDraft").value, /FORMATTING/);
 });
