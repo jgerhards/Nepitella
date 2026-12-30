@@ -570,8 +570,11 @@ def api(r):
         return ok
     if action == "history":
         row = get_object_or_404(rows, pk=r.POST["id"])
-        doc = row.data
         versions = []
+        if row.parent_id:
+            row = get_object_or_404(rows, pk=row.parent_id)
+            versions.append(row.data)
+        doc = row.data
         for rev in row.revision_set.order_by("-id"):
             doc = jsonpatch.apply_patch(doc, json.loads(zlib.decompress(rev.patch)))
             versions.append(doc)

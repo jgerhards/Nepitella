@@ -223,6 +223,14 @@ main:has(>.cookbook){width:100%;margin:0 auto}
 .treeContext button[value=cancel]{border-top:1px solid var(--line);border-radius:0 0 7px 7px}
 @media(pointer:coarse){.treeContext button{min-height:44px}}
 .editStamp{display:block;font-size:.8rem;margin-top:.6rem;color:var(--leaf)}
+
+#revisionView{width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;margin:0;background:var(--paper);padding:clamp(10px,2vw,28px)}
+#revisionView>.row{justify-content:space-between}
+.revisionGrid{display:grid;grid-template-columns:clamp(8rem,22%,18rem) minmax(0,54rem);gap:1rem;height:calc(100% - 110px)}
+.revisionGrid>*{overflow:auto;overflow-wrap:anywhere;margin:0}
+.revisionGrid aside button{display:block;width:100%;margin-bottom:5px;text-align:left;min-height:44px}
+.revisionGrid button[aria-pressed=true]{background:var(--action);color:white}
+@media(max-width:600px){.revisionGrid{grid-template-columns:1fr;grid-template-rows:auto 1fr}.revisionGrid aside{display:flex;gap:6px;max-height:6rem}.revisionGrid aside button{width:auto;flex:none}}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");

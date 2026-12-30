@@ -645,9 +645,7 @@ function renderNavigation() {
     bindHeaderMenu(container, view);
   }
   if (state.staff && (state.manager || state.manageLanguages))
-    menu("manage", "Management", management, [
-      ["Management overview", management],
-    ]);
+    menu("manage", "Management", management, []);
   const recipes = () => library();
   menu("recipes", "Recipes", recipes, [
     ["View all", recipes],
@@ -723,7 +721,17 @@ function bindHeaderMenu(menu, view) {
       ? ""
       : Math.min(0, innerHeight - 8 - box.top - dict.offsetHeight) + "px";
   }
-  function show(open) {
+  function show(open, touch = false) {
+    if (panel.id === "manageChoices") {
+      panel.querySelector(".mobileOverview")?.remove();
+      if (open && touch) {
+        const overview = document.createElement("button");
+        overview.className = "mobileOverview";
+        overview.textContent = translate("Management overview");
+        overview.onclick = view;
+        panel.prepend(overview);
+      }
+    }
     toggle.setAttribute("aria-expanded", String(open));
     panel.hidden = !open;
     dictionaries(false);
@@ -756,7 +764,7 @@ function bindHeaderMenu(menu, view) {
         e.detail > 0 &&
         window.matchMedia?.("(pointer: coarse)").matches)
     ) {
-      show(panel.hidden);
+      show(panel.hidden, true);
     } else {
       show(false);
       view();
@@ -3083,6 +3091,7 @@ async function edit(id, folder = "", copy = null) {
     (id ? translate("Edit recipe") : translate("New recipe")) +
     "</h1><div class=row>" +
     btn(translate("Layout"), "toggleLayout()") +
+    (state.staff && id ? btn(translate("History"), "historyList()") : "") +
     check("private", translate("Private"), current.private) +
     "<select id=form>" +
     ((id || copy) && !current.form
@@ -3760,9 +3769,11 @@ async function read(id) {
       : "") +
     btn(translate("Layout"), "toggleLayout()") +
     btn(translate("Keep awake"), "awake(this)") +
-    btn(translate("Start cooking"), "guide(0)", true) +
+    "<button id=cookingToggle class=primary onclick=\"guide(el('guided').hidden?0:-1)\">" +
+    translate("Start cooking") +
+    "</button>" +
     btn(translate("Export"), "download(current)") +
-    "</div><div id=history></div><div class=row id=options>" +
+    "</div><div class=row id=options>" +
     input("portions", translate("Portions"), d.base || 1, "number") +
     '</div><div id=layout class="' +
     (localStorage.split === "yes" ? "split" : "") +
@@ -3801,7 +3812,6 @@ async function read(id) {
       )
       .join("") +
     "</section></div><div id=guided hidden></div>";
-  withTree(id);
   if (page.portions) el("portions").value = page.portions;
   el("options").oninput = () => {
     page.portions = val("portions");
@@ -3849,7 +3859,11 @@ function stepText(s) {
 }
 function guide(i) {
   const g = el("guided");
-  if (i < 0 || !plan.frames.length || plan.issues.length) {
+  const exit = i < 0 || !plan.frames.length || plan.issues.length;
+  el("cookingToggle").textContent = translate(
+    exit ? "Start cooking" : "Exit cooking view",
+  );
+  if (exit) {
     delete page.frame;
     replacePage();
     g.hidden = true;
@@ -4119,7 +4133,7 @@ async function changeVisibility(setting) {
     for (const key of [...keys, "rows", "review"]) state[key] = loaded[key];
     current = null;
     results = [];
-    historyData = null;
+
     el("headerQuery").value = "";
     document.querySelectorAll(".menuSearch input").forEach((field) => {
       field.value = "";
@@ -4233,23 +4247,114 @@ async function persistPreferences() {
   localStorage.sound = sound;
   feedback("Changes saved");
 }
-let historyData;
 async function historyList() {
-  historyData = (await post("history", { id: current.id })).versions;
-  el("history").innerHTML =
-    historyData
-      .map((x, i) =>
-        btn(translate("Edit earlier version ") + (i + 1), "restore(" + i + ")"),
-      )
-      .join("") || translate("No earlier revisions");
+  if (
+    (!editing && page.name !== "read") ||
+    !state.staff ||
+    !current.id ||
+    el("revisionView")
+  )
+    return;
+  const view = page;
+  const { versions } = await post("history", { id: current.id });
+  if (page !== view || el("revisionView")) return;
+  if (dirty && !current.draft) versions.unshift(current.data);
+  const docs = [editing ? documentData() : current.data, ...versions];
+  const dialog = document.createElement("dialog");
+  dialog.id = "revisionView";
+  dialog.setAttribute("aria-labelledby", "revisionHeading");
+  dialog.innerHTML =
+    "<div class=row><h1 id=revisionHeading>" +
+    translate("History") +
+    "</h1><button autofocus>" +
+    translate("Close") +
+    "</button></div><div class=revisionGrid><aside></aside><section></section></div>";
+  dialog.querySelector("button").onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  const list = dialog.querySelector("aside"),
+    preview = dialog.querySelector("section");
+  function select(index) {
+    const d = docs[index];
+    [...list.querySelectorAll("button")].forEach((item, i) =>
+      item.setAttribute("aria-pressed", String(index === i)),
+    );
+    const rows = sections(d);
+    preview.innerHTML =
+      "<h2>" +
+      esc(d.title || translate("Untitled draft")) +
+      "</h2><small>" +
+      categoryText(d) +
+      " · " +
+      esc(d.tags) +
+      " · " +
+      translate("Portions") +
+      " " +
+      esc(d.base || 1) +
+      "</small><p>" +
+      esc(d.description) +
+      "</p>" +
+      "<h3>" +
+      translate("Ingredients") +
+      "</h3>" +
+      calculate(d).list +
+      (rows.length
+        ? rows
+            .filter((r) => r.type !== "ingredients")
+            .map(
+              (r) =>
+                "<h3>" +
+                esc(r.name) +
+                "</h3><pre>" +
+                fmt(r.value || "") +
+                "</pre>",
+            )
+            .join("")
+        : "<pre>" + fmt(d.notes) + "\n" + fmt(d.steps) + "</pre>") +
+      [
+        ["Cooking comments", d.comments],
+        ["Editing comments", d.editorial],
+        ["Additional sections", d.extras],
+        ["Manual translations", d.translations],
+        ["Caption", d.caption],
+        ["Related recipe IDs, comma separated", d.links],
+      ]
+        .filter(([, v]) => v)
+        .map(
+          ([label, v]) =>
+            "<h3>" + translate(label) + "</h3><pre>" + fmt(v) + "</pre>",
+        )
+        .join("");
+    if (index) {
+      const use = document.createElement("button");
+      use.textContent = translate("Use in editor");
+      use.onclick = async () => {
+        dialog.close();
+        if (!editing) await edit(current.id);
+        if (editing) restoreRevision(d);
+      };
+      preview.prepend(use);
+    }
+    preview.scrollTop = 0;
+  }
+  docs.forEach((d, i) => {
+    const item = document.createElement("button");
+    item.textContent = i
+      ? translate("Version") + " " + (docs.length - i)
+      : translate(editing ? "Current editor" : "Current version");
+    item.title = d.title || "";
+    item.onclick = () => select(i);
+    list.append(item);
+  });
+  if (!versions.length) list.append(translate("No earlier revisions"));
+  document.body.append(dialog);
+  select(0);
+  dialog.showModal();
 }
-async function restore(i) {
-  await edit(current.id);
-  if (!editing) return;
-  for (const k of fields) el(k).value = historyData[i][k] || "";
+function restoreRevision(doc) {
+  for (const k of fields) el(k).value = doc[k] || "";
   drawPlacements();
-  drawIngredients(historyData[i]);
-  drawSections(historyData[i]);
+  drawIngredients(doc);
+  drawSections(doc);
   el("title").dispatchEvent(new Event("input", { bubbles: true }));
 }
 
@@ -4589,20 +4694,12 @@ async function categories() {
     catalogChange("add", val("parentFolder"), val("newFolder"));
   drawTree(true);
 }
-function withTree(id) {
+function withTree() {
   const content = document.createElement("div");
   content.append(...app.childNodes);
   app.innerHTML =
     '<div class="cookbook browseTree"><section id=folders></section></div>';
   app.firstChild.append(content);
-  if (id && !page.expanded) {
-    const paths = lines(find(id).data.category).map((v) => v.trim());
-    page.expanded = paths.length
-      ? (state.categories || []).filter((p) =>
-          paths.some((x) => inFolder(x, p)),
-        )
-      : [""];
-  }
   drawTree(false);
 }
 function drawTree(manage) {
