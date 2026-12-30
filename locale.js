@@ -1,5 +1,33 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Categories: "Kategorien",
+  "Create new": "Neu erstellen",
+  Uncategorized: "Ohne Kategorie",
+  "No selection means Uncategorized.":
+    "Ohne Auswahl bleibt das Rezept ohne Kategorie.",
+  "New tag": "Neues Schlagwort",
+  "Rename or merge": "Umbenennen oder zusammenführen",
+  "Affected recipes and drafts": "Betroffene Rezepte und Entwürfe",
+  "Keep the recipe outside these categories or delete it everywhere?":
+    "Rezept aus der Kategorie entfernen oder überall löschen?",
+  "Delete this uncategorized recipe everywhere?":
+    "Dieses Rezept ohne Kategorie überall löschen?",
+  "Apply to all remaining": "Für alle übrigen übernehmen",
+  "Remove from category": "Aus Kategorie entfernen",
+  "Delete everywhere": "Überall löschen",
+  "Delete this category and all subcategories?":
+    "Diese Kategorie und alle Unterkategorien löschen?",
+  "New category": "Neue Kategorie",
+  "Parent category": "Übergeordnete Kategorie",
+  "Top level": "Oberste Ebene",
+  "Select recipes in a folder, then drag or add them to another category.":
+    "Rezepte in einem Ordner auswählen und in eine andere Kategorie ziehen oder dort hinzufügen.",
+  "Add to category": "Zur Kategorie hinzufügen",
+  "Delete selected": "Auswahl löschen",
+  Selected: "Ausgewählt",
+  "Add subcategory": "Unterkategorie hinzufügen",
+  "Delete category": "Kategorie löschen",
+
   Search: "Suchen",
   "View all": "Alle anzeigen",
   Create: "Erstellen",

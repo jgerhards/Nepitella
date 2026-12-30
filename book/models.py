@@ -15,6 +15,7 @@ class Preferences(models.Model):
 
 
 class Format(models.Model):
+    description = models.TextField(blank=True)
     name = models.CharField(max_length=100)
     fields = models.TextField()
     current = models.BooleanField(default=True)
@@ -63,3 +64,13 @@ class IngredientLabel(models.Model):
     # Canonical names and aliases share one case-insensitive namespace.
     key = models.CharField(primary_key=True, max_length=240)
     ingredient = models.ForeignKey(Ingredient, on_delete=models.CASCADE)
+
+
+class CatalogEntry(models.Model):
+    kind = models.CharField(max_length=8)
+    name = models.TextField()
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=["kind", "name"], name="catalog_unique"),
+        )

@@ -95,9 +95,9 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 ## Finding content
 
 Bookmark a screen such as `/preferences/`, `/management/accounts/` or `/recipes/12/` to open it again. Reload restores the current screen. Search filters, portions and cooking position stay in the tab’s history entry and are omitted from copied links. Save edits before refreshing. Access still depends on the signed-in account.
-Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type and title. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
+Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type, title and description. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
 
-Recipes and Templates each offer View all, Search and Create for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. In Preferences, choose Botanical or Alpine Blue under Color scheme. Appearance independently selects Light, Dark or Automatic. Automatic follows the system as it changes. Both choices apply immediately in this browser, including on the sign-in page. New browsers start with Botanical and Automatic.
+Recipes and Templates each offer View all, Search and Create new for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. In Preferences, choose Botanical or Alpine Blue under Color scheme. Appearance independently selects Light, Dark or Automatic. Automatic follows the system as it changes. Both choices apply immediately in this browser, including on the sign-in page. New browsers start with Botanical and Automatic.
 
 ### Search and visibility
 
@@ -186,3 +186,12 @@ See [AGENTS.md](AGENTS.md) for required tests and the issue workflow. [TODO.md](
 The fresh install above binds to loopback only. Before upgrading a host configured for LAN access, set COOKBOOK_HOST to the machine’s private IPv4 address and COOKBOOK_CIDR to its exact local subnet in the untracked .env. Issue a certificate covering that address and localhost. A LAN configuration without a matching private subnet will fail to start. Never publish real network details in GitHub.
 
 Keep port forwarding, public tunnels and reverse proxies off. The server checks the direct peer before HTTPS. A relay on the allowed network can hide the original source. Maintain separate network firewall rules and use only trusted devices.
+
+
+## Organizing recipes
+
+Open the logo to browse folders. Expand a category and double-click a recipe, tap it on a touchscreen or use Enter. Each recipe can appear in several folders. Select its categories below the title and optional description. Leave all unchecked for Uncategorized. Descriptions appear in result previews. Templates have their own optional description in the template editor.
+
+Enter tags separated by commas. Use the arrow keys and Enter to accept a suggestion or Escape to dismiss it. Management → Dictionaries → Tags previews the affected recipes and drafts before a rename, merge or removal. Rename to another existing tag to merge.
+
+In Management → Categories, select a parent to create a subcategory. Select recipes within a folder using checkboxes, Ctrl/Command or Shift. Drag onto another folder or use Add to category to keep both placements. Deleting a folder includes its descendants. Decide separately for each recipe whether to remove its placement or delete it everywhere. Apply to all remaining repeats the current choice. Cancel discards the entire batch. Recipes without other placements appear in the permanent Uncategorized folder. Working drafts must be resolved before deleting a recipe permanently.

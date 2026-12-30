@@ -37,3 +37,10 @@ Use immutable sequence IDs for addition order and locale-aware browser collation
 The Compose web listener uses a Gunicorn sync worker subclass. In LAN mode it validates the private binding and subnet, then rejects out-of-subnet peers before TLS. Container loopback is reserved for health checks. In local-only mode Docker restricts publication to host loopback. Keep the network private, prohibit forwarding and recheck the worker hook on Gunicorn upgrades.
 
 The transcription dialog edits a temporary copy. Only a custom override is stored on the Ingredients field of the saved template version. Generated prompts follow the current fields. Saving replaces the selected version in browser history and keeps the editor nodes mounted to preserve scroll and focus.
+
+
+## Catalog
+
+Recipe.data stores description separately from sections, comma-separated tags and newline-separated category paths with slash-delimited components. A single legacy path is still valid. Format.description belongs to the saved template version. CatalogEntry records explicit shared entries. Automatically suggested tags and legacy paths derive from accessible documents on load so private terms do not become globally visible. A learned tag disappears when its last visible use is removed unless explicitly registered. Uncategorized is computed from missing memberships and never stored as a removable node.
+
+book/catalog.py serializes saves and catalog changes with a transaction-scoped lock. The server verifies manager access, visible affected rows, membership and expected versions before applying a batch. Folder removal clears matching paths on drafts and retained recipes while keeping unrelated placements. Hidden dependencies block the operation. Permanent deletion removes recipe records and their revisions. Media cleanup and backup retention are separate operations. The client collects all choices before sending a single request.

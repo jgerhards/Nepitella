@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404
 from . import backup_reset
 from .models import (
     AmountTerm,
+    CatalogEntry,
     Format,
     Ingredient,
     IngredientLabel,
@@ -125,6 +126,7 @@ def clear_demo(request):
             files.extend(p for p in root.glob("*.jpg") if p.is_file())
     Recipe.objects.update(parent=None)
     Recipe.objects.all().delete()
+    CatalogEntry.objects.all().delete()
     Format.objects.all().delete()
     Ingredient.objects.all().delete()
     AmountTerm.objects.all().delete()

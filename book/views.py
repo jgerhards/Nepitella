@@ -28,6 +28,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image
 
+from .catalog import catalog, edit_catalog, lock_catalog, normalize_recipe
 from .management_api import can_reset, edit_ingredient, ingredients, reset_demo
 from .models import AmountTerm, Format, Language, Preferences, Recipe, Revision, User
 
@@ -295,6 +296,7 @@ def api(r):
     if action in ("load", "visibility"):
         return JsonResponse(
             {
+                **catalog(rows, user.is_staff),
                 "terms": list(AmountTerm.objects.order_by("term").values()),
                 "uid": user.pk,
                 "ingredients": ingredients(),
@@ -347,6 +349,10 @@ def api(r):
         raise PermissionDenied
     if action == "demo_reset":
         return reset_demo(r)
+    if action == "catalog":
+        if not manager:
+            raise PermissionDenied
+        return edit_catalog(r, rows)
     if action == "ingredient":
         if not manager:
             raise PermissionDenied
@@ -539,7 +545,11 @@ def api(r):
                 "Choose the existing template to edit it or enter another name.",
                 status=409,
             )
-        saved = Format.objects.create(name=name, fields=json.dumps(fields))
+        saved = Format.objects.create(
+            name=name,
+            fields=json.dumps(fields),
+            description=r.POST.get("description", "").strip(),
+        )
         return JsonResponse({"id": saved.pk})
     if action == "delete_draft":
         draft = get_object_or_404(rows.select_for_update(), pk=r.POST["id"], draft=True)
@@ -562,6 +572,11 @@ def api(r):
     data = json.loads(r.POST["data"])
     if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
         raise PermissionDenied
+    lock_catalog()
+    if not normalize_recipe(data, rows):
+        return HttpResponse(
+            "Check categories and tags. Reload if they have changed.", status=409
+        )
     publish = r.POST["publish"] == "yes"
     if publish and not data.get("title", "").strip():
         return HttpResponse("Enter a title", status=400)
@@ -636,7 +651,7 @@ def logo(request, vector=False):
 # Only known screens can serve the app shell or be login destinations.
 PAGE_PATH = (
     r"/(?:preferences|search|drafts|recipes|templates"
-    r"|management(?:/(?:accounts|languages|dictionaries/(?:amounts|ingredients)))?"
+    r"|management(?:/(?:accounts|languages|categories|dictionaries/(?:amounts|ingredients|tags)))?"
     r"|recipes/(?:new|[1-9][0-9]{0,14}(?:/edit)?)"
     r"|templates/(?:new|[1-9][0-9]{0,14}/edit))/"
 )
