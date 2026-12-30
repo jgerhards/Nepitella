@@ -72,7 +72,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -228,7 +228,7 @@ test("Single-button menus expose scoped actions, keyboard controls and no draft 
     );
   assert.deepEqual(actions("drafts"), ["View all"]);
   for (const name of ["templates", "recipes"])
-    assert.deepEqual(actions(name), ["View all", "Create"]);
+    assert.deepEqual(actions(name), ["View all", "Create new"]);
   assert.equal(d.querySelectorAll("#nav .manageMenu>button").length, 4);
   const toggle = d.querySelector("[aria-controls=manageChoices]");
   toggle.dispatchEvent(
@@ -564,8 +564,8 @@ test("Management groups compact controls and reloads the Preferences path", asyn
       ),
     ),
     [
-      ["Accounts", "Languages"],
-      ["Amounts", "Ingredients"],
+      ["Categories", "Accounts", "Languages"],
+      ["Amounts", "Ingredients", "Tags"],
     ],
   );
   await w.api.preferences();
@@ -638,6 +638,7 @@ test("Prompt is generated from current fields and saves in place on Yes", async 
     d = w.document;
   await w.api.templates(1);
   const rows = d.querySelector("#templateRows");
+  d.querySelector("#templateDescription").value = "Weeknight";
   rows.querySelector("textarea").value = "List all herbs";
   w.api.showPrompt();
   const draft = d.querySelector("#promptDraft");
@@ -661,6 +662,7 @@ test("Prompt is generated from current fields and saves in place on Yes", async 
   d.querySelector("dialog.confirmation").close("yes");
   await waitFor(() => !d.querySelector("#promptDraft"));
   assert.equal(JSON.parse(sent.fields)[0].prompt, draft.value);
+  assert.equal(sent.description, "Weeknight");
   assert.equal(rows, d.querySelector("#templateRows"));
   assert.equal(w.location.pathname, "/templates/2/edit/");
   w.api.showPrompt();
@@ -699,4 +701,128 @@ test("Prompt save errors preserve edits and retry can restore automatic generati
   await d.querySelector(".promptDialog .primary").onclick();
   w.api.showPrompt();
   assert.match(d.querySelector("#promptDraft").value, /FORMATTING/);
+});
+test("Descriptions, category picker and keyboard tag completion", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.tagNames = ["Cake", "Carrot"];
+  w.fixture.categories = ["Quick", "Fruit"];
+  w.fixture.formats[0].description = "Fast prep";
+  await w.api.edit();
+  assert.equal(d.querySelector("#form").title, "Fast prep");
+  d.querySelector("#description").value = "Lunch";
+  d.querySelector("#placement0").click();
+  d.querySelector("#placement1").click();
+  assert.equal(w.api.documentData().category, "Quick\nFruit");
+  assert.equal(w.api.documentData().description, "Lunch");
+  const field = d.querySelector("#tags");
+  field.value = "Sweet, ca";
+  field.dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.equal(d.querySelectorAll("#tagOptions button").length, 2);
+  for (const key of ["ArrowDown", "Enter"])
+    field.dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true }));
+  assert.equal(field.value, "Sweet, Carrot, ");
+});
+test("Descriptions are escaped, shortened and searchable in advanced search", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.rows = [
+    {
+      id: 1,
+      date: "2026-01-02",
+      data: {
+        title: "Pie",
+        description: "<img> Sweet. Flaky. Golden. Secret.",
+      },
+    },
+  ];
+  await w.api.library(false, false, "all", "Secret");
+  assert.match(d.querySelector("article").textContent, /Sweet/);
+  assert.equal(d.querySelector("article img"), null);
+  assert.doesNotMatch(d.querySelector("article").textContent, /Secret/);
+  d.querySelector("#description").value = "savory";
+  d.querySelector("#app").oninput();
+  assert.equal(d.querySelector("article"), null);
+});
+test("Category tree supports ranges, cancellation and applying a decision to remaining recipes", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.categories = ["Pies", "Pies/Sweet", "Quick"];
+  w.fixture.rows = [1, 2, 3, 4].map((id) => ({
+    id,
+    version: 3,
+    date: "2026-01-01",
+    data: { title: "Pie " + id, category: id === 4 ? "" : "Pies/Sweet" },
+  }));
+  await w.api.library(false, true);
+  assert.equal(d.querySelectorAll("#folders details details").length, 1);
+  assert.equal(d.querySelectorAll('details[data-path=""] button').length, 1);
+  await w.api.categories();
+  const buttons = d.querySelectorAll(".treeRecipe");
+  buttons[0].click();
+  buttons[2].dispatchEvent(new w.MouseEvent("click", { shiftKey: true }));
+  const remove = d.querySelectorAll(".treeTools button")[1];
+  const posts = [];
+  w.request = async (a, data) => {
+    if (a === "catalog") posts.push(data);
+    return w.fixture;
+  };
+  remove.click();
+  d.querySelector("dialog").close("delete");
+  await waitFor(() => d.querySelector("dialog"));
+  d.querySelector("dialog").close("cancel");
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(posts.length, 0);
+  remove.click();
+  d.querySelector("#applyRest").checked = true;
+  d.querySelector("dialog").close("keep");
+  await waitFor(() => posts.length);
+  assert.deepEqual(
+    JSON.parse(posts[0].choices).map((r) => r.choice),
+    ["keep", "keep", "keep"],
+  );
+  assert.equal(posts[0].old, "Pies/Sweet");
+});
+test("Tag dictionary previews affected recipes and cancellation does not mutate", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.tagNames = ["Easy"];
+  w.fixture.rows = [
+    { id: 1, version: 1, data: { title: "Pear", tags: "easy" } },
+  ];
+  await w.api.tagDictionary();
+  d.querySelector(".tagLine button").click();
+  assert.match(d.querySelector("dialog").textContent, /Pear/);
+  d.querySelector("dialog").close("cancel");
+});
+
+test("Control selection and dragging add placements without dropping the originals", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.categories = ["Sweet", "Quick"];
+  w.fixture.rows = [1, 2, 3].map((id) => ({
+    id,
+    version: 1,
+    data: { title: "Pie " + id, category: "Sweet" },
+  }));
+  await w.api.categories();
+  const buttons = d.querySelectorAll(".treeRecipe");
+  buttons[0].click();
+  buttons[2].dispatchEvent(new w.MouseEvent("click", { ctrlKey: true }));
+  const posts = [];
+  w.request = async (a, data) => {
+    if (a === "catalog") posts.push(data);
+    return w.fixture;
+  };
+  buttons[0].ondragstart({ dataTransfer: { setData() {} } });
+  d.querySelector('details[data-path="Quick"]').dispatchEvent(
+    new w.Event("drop"),
+  );
+  assert.equal(posts[0].op, "assign");
+  assert.equal(posts[0].old, "Quick");
+  assert.deepEqual(
+    JSON.parse(posts[0].choices).map((r) => r.id),
+    [1, 3],
+  );
+  await waitFor(() => !buttons[0].isConnected);
 });

@@ -205,6 +205,7 @@ async function post(action, fields = {}) {
     "add_language",
     "format",
     "delete_template",
+    "catalog",
     "delete_draft",
     "timer",
     "start_timer",
@@ -250,6 +251,7 @@ async function post(action, fields = {}) {
       "add_language",
       "language",
       "delete_template",
+      "catalog",
       "delete_draft",
     ].includes(action)
   )
@@ -293,6 +295,8 @@ const routes = {
   preferences,
   dictionary,
   ingredientDictionary,
+  categories,
+  tagDictionary,
 };
 // URLs identify screens. Search terms, filters and cooking position stay
 // in the browser history entry, never in the request path.
@@ -300,6 +304,8 @@ const screenPaths = {
   management: "/management/",
   accounts: "/management/accounts/",
   languages: "/management/languages/",
+  categories: "/management/categories/",
+  tagDictionary: "/management/dictionaries/tags/",
   dictionary: "/management/dictionaries/amounts/",
   ingredientDictionary: "/management/dictionaries/ingredients/",
   preferences: "/preferences/",
@@ -352,7 +358,15 @@ function canOpen({ name, args }) {
   if (name === "management")
     return state.staff && (state.manager || state.manageLanguages);
   if (name === "languages") return state.staff && state.manageLanguages;
-  if (["accounts", "dictionary", "ingredientDictionary"].includes(name))
+  if (
+    [
+      "accounts",
+      "categories",
+      "tagDictionary",
+      "dictionary",
+      "ingredientDictionary",
+    ].includes(name)
+  )
     return state.staff && state.manager;
   const [id, , mode] = args;
   if (name === "library")
@@ -524,7 +538,8 @@ const find = (id) => state.rows.find((x) => x.id === id);
 function managementLinks(dropdown = false) {
   const links =
     btn(translate("Amounts"), "dictionary()") +
-    btn(translate("Ingredients"), "ingredientDictionary()");
+    btn(translate("Ingredients"), "ingredientDictionary()") +
+    btn(translate("Tags"), "tagDictionary()");
   const dictionaries = dropdown
     ? '<div class=dictGroup><button class=dictToggle aria-expanded="false" aria-controls="dictChoices">' +
       translate("Dictionaries") +
@@ -539,7 +554,10 @@ function managementLinks(dropdown = false) {
       links +
       "</div></section>";
   const general =
-    (state.manager ? btn(translate("Accounts"), "accounts()") : "") +
+    (state.manager
+      ? btn(translate("Categories"), "categories()") +
+        btn(translate("Accounts"), "accounts()")
+      : "") +
     (state.manageLanguages ? btn(translate("Languages"), "languages()") : "");
   return (
     (dropdown
@@ -634,7 +652,7 @@ function renderNavigation() {
   menu("recipes", "Recipes", recipes, [
     ["View all", recipes],
     ["Search", (term) => library(false, false, "search", term)],
-    ...(state.staff ? [["Create", () => edit()]] : []),
+    ...(state.staff ? [["Create new", () => edit()]] : []),
   ]);
   if (state.staff) {
     const drafts = () => library(true);
@@ -646,7 +664,7 @@ function renderNavigation() {
     menu("templates", "Templates", formats, [
       ["View all", formats],
       ["Search", (term) => library(false, false, "templateSearch", term)],
-      ["Create", () => templates()],
+      ["Create new", () => templates()],
     ]);
   }
   nav.insertAdjacentHTML(
@@ -843,7 +861,7 @@ async function library(
   if (start) {
     const recent = state.rows.filter((x) => !x.draft).slice(0, 6);
     app.innerHTML =
-      "<section class=welcome><div><h1>" +
+      "<div class=cookbook><section id=folders></section><div><section class=welcome><div><h1>" +
       translate("My cookbook") +
       "</h1><div class=row>" +
       btn(translate("Browse recipes"), "library()", true) +
@@ -853,7 +871,8 @@ async function library(
           ? translate("Recently added")
           : translate("Your cookbook is empty"),
       ) +
-      "</h2><div class=grid id=cards></div>";
+      "</h2><div class=grid id=cards></div></div></div>";
+    drawTree(false);
     el("cards").innerHTML = cards(recent);
     return;
   }
@@ -913,6 +932,7 @@ async function library(
     translate("Advanced search") +
     "</summary><div class=grid>" +
     typeFilter +
+    input("description", translate("Description")) +
     input(
       "title",
       translate(
@@ -939,6 +959,7 @@ async function library(
     "<p role=status id=resultCount></p><div id=cards></div>";
   const fields = [
     "title",
+    "description",
     "category",
     "tags",
     "after",
@@ -1001,7 +1022,12 @@ function search() {
   const formats =
     state.staff && !recipeFilters && ["all", "templates"].includes(kind)
       ? state.formats.filter((f) => {
-          if (!f.current || !matches(f.name, "title")) return false;
+          if (
+            !f.current ||
+            !matches(f.name, "title") ||
+            !matches(f.description, "description")
+          )
+            return false;
           const descriptions = rawSchema(f.id)
             .map((field) =>
               [field.name, field.description, types[field.type]].join(" "),
@@ -1009,7 +1035,10 @@ function search() {
             .join(" ");
           return (
             (kind !== "templates" || matches(descriptions, "fieldText")) &&
-            includes(f.name + " " + descriptions, query)
+            includes(
+              f.name + " " + (f.description || "") + " " + descriptions,
+              query,
+            )
           );
         })
       : [];
@@ -1021,7 +1050,10 @@ function search() {
       (!el("mine")?.checked || x.owner === state.uid) &&
       (!val("after") || x.date >= val("after")) &&
       (!val("before") || x.date <= val("before")) &&
-      ["title", "tags", "category"].every((key) => matches(x.data[key], key)) &&
+      matches(x.data.category || translate("Uncategorized"), "category") &&
+      ["title", "description", "tags"].every((key) =>
+        matches(x.data[key], key),
+      ) &&
       includes(Object.values(x.data).join(" "), query)
     );
   });
@@ -1045,6 +1077,7 @@ function search() {
               "<section><h2>" +
               esc(f.name) +
               "</h2>" +
+              snippet(f.description) +
               btn(translate("View"), "templates(" + f.id + ")") +
               "</section>",
           )
@@ -1060,12 +1093,13 @@ function cards(results) {
         ')">' +
         (x.image ? '<img src="/photo/' + x.id + '/">' : "") +
         "<small>" +
-        esc(x.data.category) +
+        categoryText(x.data) +
         " · " +
         x.date.split("-").reverse().join("-") +
         "</small><h2>" +
         esc(x.data.title || translate("Untitled draft")) +
         "</h2>" +
+        snippet(x.data.description) +
         esc(x.data.tags) +
         (x.private ? translate(" · Private") : "") +
         (x.draft
@@ -1572,7 +1606,9 @@ function templateOptions(selected) {
     .filter((f) => f.current || f.id === selected)
     .map(
       (f) =>
-        '<option value="' +
+        '<option title="' +
+        esc(f.description) +
+        '" value="' +
         f.id +
         '" ' +
         (f.id === selected ? "selected" : "") +
@@ -1638,8 +1674,10 @@ async function openTemplate(id) {
     replacePage();
   }
   el("templateChoice").value = id;
+  el("templateChoice").title = f?.description || "";
   el("templateEditor").innerHTML =
     input("name", translate("Template name"), f?.name) +
+    area("templateDescription", translate("Description"), f?.description) +
     '<div id=templateRows></div><div class=row style="margin-top:16px">' +
     btn(translate("+ Add field"), "addField()") +
     btn(translate("Cancel"), "library()") +
@@ -1791,10 +1829,11 @@ async function saveFormat(prompt = storedPrompt(val("templateChoice"))) {
   el("templateChoice").parentElement.inert = true;
   const snapshot = templateSnapshot();
   try {
-    const saved = await post("format", { id, name, fields });
+    const description = val("templateDescription").trim();
+    const saved = await post("format", { id, name, fields, description });
     const previous = state.formats.find((f) => f.id == id);
     if (previous) previous.current = false;
-    const format = { id: saved.id, name, fields, current: true };
+    const format = { id: saved.id, name, fields, description, current: true };
     state.formats.push(format);
     if (el("templateEditor") !== editor) return true;
     const choice = el("templateChoice");
@@ -1804,6 +1843,7 @@ async function saveFormat(prompt = storedPrompt(val("templateChoice"))) {
       "</option>" +
       templateOptions(saved.id);
     choice.value = saved.id;
+    choice.title = description;
     editor.dataset.selected = saved.id;
     editor.dataset.initial = snapshot;
     versionActions(format);
@@ -2563,6 +2603,7 @@ function promptText(rows) {
 }
 const fields = [
   "title",
+  "description",
   "base",
   "category",
   "tags",
@@ -2673,6 +2714,8 @@ function restoreEdit(direction) {
     el("image").files = transfer.files;
   }
   for (const key of fields) el(key).value = data[key] || "";
+  drawPlacements();
+  templateHint();
   drawSections(data);
   drawIngredients(data);
   app.oninput();
@@ -2975,6 +3018,7 @@ async function edit(id) {
     btn(translate("Copy transcription prompt"), "copyPrompt(val('form'))") +
     "</div><section>" +
     input("title", translate("Title"), d.title) +
+    area("description", translate("Description"), d.description) +
     "<div class=grid>" +
     input("base", translate("Default portions"), d.base || 1, "number") +
     "<label>" +
@@ -2985,8 +3029,11 @@ async function edit(id) {
         state.languages.find((l) => l.code === state.language)?.name,
     ) +
     "</select></label>" +
-    input("category", translate("Categories · Cakes / Chocolate"), d.category) +
+    "<div id=folderPicker><textarea hidden id=category>" +
+    esc(d.category) +
+    "</textarea><div id=placements></div></div><div>" +
     input("tags", translate("Tags"), d.tags) +
+    "<div id=tagOptions role=listbox></div></div>" +
     '</div></section><div id=layout class="' +
     (localStorage.split === "yes" ? "split" : "") +
     '"><section id="ingredientPanel" class="ingredientPanel"><h2></h2>' +
@@ -3033,6 +3080,9 @@ async function edit(id) {
     btn(translate("No, discard and delete draft"), "finishExit(false)") +
     btn(translate("Cancel"), "cancelExit()") +
     "</div></dialog>";
+  drawPlacements();
+  setupTags();
+  templateHint();
   drawSections(d);
   el("form").dataset.selected = val("form");
   el("form").onchange = async () => {
@@ -3048,6 +3098,7 @@ async function edit(id) {
       return;
     }
     el("form").dataset.selected = val("form");
+    templateHint();
     drawSections();
     app.oninput();
   };
@@ -3244,8 +3295,12 @@ async function save(publish) {
     }
     current = await post("save", changes);
     state.rows = state.rows.filter((x) => x.id !== current.id);
-    if (!(state.hideOwn && current.private && current.owner === state.uid))
+    if (!(state.hideOwn && current.private && current.owner === state.uid)) {
+      state.tagNames = [
+        ...new Set([...(state.tagNames || []), ...tagList(current.data.tags)]),
+      ].sort((a, b) => a.localeCompare(b));
       state.rows.unshift(current);
+    }
     if (page?.name === "edit") {
       page.args = [current.id];
       replacePage();
@@ -3604,14 +3659,18 @@ async function read(id) {
   const d = current.data;
   app.innerHTML =
     "<small>" +
-    esc(d.category) +
+    categoryText(d) +
     " · " +
     esc(d.language) +
     "" +
     translate(" (authored in)") +
     "</small><h1>" +
     esc(d.title) +
-    "</h1><div class=row>" +
+    "</h1>" +
+    (d.description
+      ? "<p class=recipeDescription>" + esc(d.description) + "</p>"
+      : "") +
+    "<div class=row>" +
     (state.staff
       ? btn(translate("Edit"), "edit(" + id + ")") +
         btn(translate("History"), "historyList()")
@@ -4104,8 +4163,489 @@ async function restore(i) {
   await edit(current.id);
   if (!editing) return;
   for (const k of fields) el(k).value = historyData[i][k] || "";
+  drawPlacements();
   drawIngredients(historyData[i]);
   drawSections(historyData[i]);
   el("title").dispatchEvent(new Event("input", { bubbles: true }));
 }
+
+function snippet(text) {
+  const plain = (text || "").trim().replace(/\s+/g, " ");
+  if (!plain) return "";
+  const part = plain
+    .split(/(?<=[.!?])\s+/)
+    .slice(0, 3)
+    .join(" ")
+    .slice(0, 220);
+  return (
+    "<p class=snippet>" +
+    esc(part) +
+    (part.length < plain.length ? "…" : "") +
+    "</p>"
+  );
+}
+function categoryText(data) {
+  return esc(lines(data.category).join(" · ") || translate("Uncategorized"));
+}
+function templateHint() {
+  const select = el("form");
+  select.title = select.selectedOptions[0]?.title || "";
+  let hint = el("templateHint");
+  if (!hint) {
+    hint = document.createElement("small");
+    hint.id = "templateHint";
+    select.after(hint);
+  }
+  hint.textContent = select.title;
+  hint.hidden = !select.title;
+}
+function drawPlacements() {
+  const chosen = new Set(lines(val("category")).map((v) => v.trim()));
+  const box = el("placements");
+  box.innerHTML =
+    "<strong>" +
+    translate("Categories") +
+    "</strong><div>" +
+    [...new Set([...(state.categories || []), ...chosen])]
+      .map((path, i) => check("placement" + i, path, chosen.has(path)))
+      .join("") +
+    "</div><small>" +
+    translate("No selection means Uncategorized.") +
+    "</small>";
+  box.querySelectorAll("input").forEach(
+    (field) =>
+      (field.oninput = () => {
+        const path = field.parentElement.textContent.trim();
+        if (field.checked) chosen.add(path);
+        else chosen.delete(path);
+        el("category").value = [...chosen].join("\n");
+      }),
+  );
+}
+function tagList(text) {
+  return (text || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+function setupTags() {
+  const field = el("tags"),
+    list = el("tagOptions");
+  field.autocomplete = "off";
+  field.setAttribute("role", "combobox");
+  field.setAttribute("aria-controls", list.id);
+  field.setAttribute("aria-autocomplete", "list");
+  let matches = [],
+    index = 0;
+  function close() {
+    matches = [];
+    list.replaceChildren();
+    field.setAttribute("aria-expanded", "false");
+    field.removeAttribute("aria-activedescendant");
+  }
+  function highlight() {
+    [...list.children].forEach((item, i) =>
+      item.setAttribute("aria-selected", String(i === index)),
+    );
+    field.setAttribute("aria-activedescendant", "tagOption" + index);
+    list.children[index]?.scrollIntoView?.({ block: "nearest" });
+  }
+  function accept(i) {
+    field.value =
+      [
+        ...tagList(field.value.slice(0, field.value.lastIndexOf(",") + 1)),
+        matches[i],
+      ].join(", ") + ", ";
+    close();
+    field.focus();
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  close();
+  field.oninput = () => {
+    close();
+    const parts = field.value
+        .toLowerCase()
+        .split(",")
+        .map((x) => x.trim()),
+      prefix = parts.pop();
+    if (!prefix) return;
+    matches = (state.tagNames || []).filter(
+      (t) =>
+        t.toLowerCase().startsWith(prefix) && !parts.includes(t.toLowerCase()),
+    );
+    if (!matches.length) return;
+    index = 0;
+    field.setAttribute("aria-expanded", "true");
+    matches.forEach((v, i) => {
+      const item = document.createElement("button");
+      item.id = "tagOption" + i;
+      item.type = "button";
+      item.tabIndex = -1;
+      item.setAttribute("role", "option");
+      item.textContent = v;
+      item.onmousedown = (e) => e.preventDefault();
+      item.onclick = () => accept(i);
+      list.append(item);
+    });
+    highlight();
+  };
+  field.onblur = () => setTimeout(close, 180);
+  field.onkeydown = (e) => {
+    if (!matches.length || e.isComposing) return;
+    if (!["ArrowUp", "ArrowDown", "Enter", "Escape"].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key === "Escape") return close();
+    if (e.key === "Enter") return accept(index);
+    index =
+      (index + (e.key === "ArrowUp" ? -1 : 1) + matches.length) %
+      matches.length;
+    highlight();
+  };
+}
+async function catalogChange(op, old, name, choices = [], kind = "category") {
+  const view = page;
+  await post("catalog", {
+    op,
+    old,
+    name,
+    kind,
+    choices: JSON.stringify(choices),
+  });
+  const loaded = await post("load");
+  if (view !== page) return;
+  state = loaded;
+  await redraw(kind === "tags" ? tagDictionary : categories);
+}
+function decision(row, choice = "keep") {
+  return { id: row.id, version: row.version, choice };
+}
+async function tagDictionary() {
+  if (!state.manager || !(await navigate("tagDictionary"))) return;
+  app.innerHTML =
+    "<h1>" +
+    translate("Tags") +
+    "</h1><section><div class=row>" +
+    input("newTag", translate("New tag")) +
+    "<button class=primary id=addTag>" +
+    translate("Add") +
+    "</button></div><div id=tagRows></div></section>";
+  el("addTag").onclick = () =>
+    catalogChange("add", "", val("newTag"), [], "tags");
+  (state.tagNames || []).forEach((tag, i) => {
+    const rows = state.rows.filter((x) =>
+      tagList(x.data.tags).some((t) => t.toLowerCase() === tag.toLowerCase()),
+    );
+    const line = document.createElement("div");
+    line.className = "row tagLine";
+    line.innerHTML =
+      input("tag" + i, tag + " · " + rows.length, tag) +
+      "<button>" +
+      translate("Rename or merge") +
+      "</button><button>" +
+      translate("Remove") +
+      "</button>";
+    const change = async (op) => {
+      const name = op === "rename" ? val("tag" + i).trim() : "";
+      if (op === "rename" && !name) return;
+      if (
+        await ask(
+          (name ? tag + " → " + name : translate("Remove") + " " + tag) +
+            "\n" +
+            translate("Affected recipes and drafts") +
+            ": " +
+            rows.length +
+            "\n" +
+            rows
+              .slice(0, 10)
+              .map((r) => r.data.title)
+              .join("\n"),
+        )
+      )
+        await catalogChange(
+          op,
+          tag,
+          name,
+          rows.map((r) => decision(r)),
+          "tags",
+        );
+    };
+    const buttons = line.querySelectorAll("button");
+    buttons[0].onclick = () => change("rename");
+    buttons[1].onclick = () => change("remove");
+    el("tagRows").append(line);
+  });
+}
+function recipeDecision(row, remaining, canKeep) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirmation";
+    dialog.setAttribute("aria-labelledby", "removeTitle");
+    dialog.innerHTML =
+      "<form method=dialog><h2 id=removeTitle>" +
+      esc(row.data.title) +
+      "</h2><p>" +
+      translate(
+        canKeep
+          ? "Keep the recipe outside these categories or delete it everywhere?"
+          : "Delete this uncategorized recipe everywhere?",
+      ) +
+      "</p>" +
+      (remaining
+        ? check(
+            "applyRest",
+            translate("Apply to all remaining") + " (" + remaining + ")",
+            false,
+          )
+        : "") +
+      "<div class=row><button value=cancel autofocus>" +
+      translate("Cancel") +
+      "</button>" +
+      (canKeep
+        ? "<button value=keep>" +
+          translate("Remove from category") +
+          "</button>"
+        : "") +
+      "<button value=delete>" +
+      translate("Delete everywhere") +
+      "</button></div></form>";
+    dialog.onclose = () => {
+      const all = !!el("applyRest")?.checked;
+      dialog.remove();
+      resolve({ choice: dialog.returnValue, all });
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+async function removeRecipes(rows, path, subtree) {
+  if (
+    subtree &&
+    !(await ask(
+      translate("Delete this category and all subcategories?") +
+        "\n" +
+        path +
+        "\n" +
+        translate("Recipes") +
+        ": " +
+        rows.length,
+    ))
+  )
+    return;
+  let rest;
+  const choices = [];
+  for (const row of rows) {
+    const result =
+      rest ||
+      (await recipeDecision(row, rows.length - choices.length - 1, !!path));
+    if (!["delete", "keep"].includes(result.choice)) return;
+    if (result.all) rest = result;
+    choices.push(decision(row, result.choice));
+  }
+  await catalogChange(subtree ? "remove" : "detach", path, "", choices);
+}
+
+async function categories() {
+  if (!state.manager || !(await navigate("categories"))) return;
+  app.innerHTML =
+    "<h1>" +
+    translate("Categories") +
+    "</h1><section><div class=row>" +
+    input("newFolder", translate("New category")) +
+    "<label>" +
+    translate("Parent category") +
+    '<select id=parentFolder><option value="">' +
+    translate("Top level") +
+    "</option></select></label><button class=primary id=addFolder>" +
+    translate("Add") +
+    "</button></div><p>" +
+    translate(
+      "Select recipes in a folder, then drag or add them to another category.",
+    ) +
+    "</p><div id=folders></div></section>";
+  el("addFolder").onclick = () =>
+    catalogChange("add", val("parentFolder"), val("newFolder"));
+  drawTree(true);
+}
+function drawTree(manage) {
+  const root = el("folders"),
+    paths = state.categories || [],
+    recipes = state.rows.filter((x) => !x.draft);
+  const folders = new Map(),
+    selection = new Set();
+  let source = null,
+    anchor = null;
+  root.innerHTML = "<h2>" + translate("Categories") + "</h2>";
+  const toolbar = document.createElement("div");
+  if (manage) {
+    toolbar.className = "row treeTools";
+    toolbar.innerHTML =
+      '<span role=status></span><select id=destination aria-label="' +
+      translate("Category") +
+      '"></select><button>' +
+      translate("Add to category") +
+      "</button><button>" +
+      translate("Delete selected") +
+      "</button>";
+    root.append(toolbar);
+    for (const path of paths) {
+      el("parentFolder").add(new Option(path, path));
+      el("destination").add(new Option(path, path));
+    }
+    toolbar.querySelectorAll("button")[0].onclick = () =>
+      assign(val("destination"));
+    toolbar.querySelectorAll("button")[1].onclick = () =>
+      removeRecipes([...selection], source, false);
+    refresh();
+  }
+  function refresh() {
+    for (const button of root.querySelectorAll(".treeRecipe")) {
+      const on =
+        source === button.dataset.path &&
+        selection.has(find(+button.dataset.recipe));
+      button.setAttribute("aria-pressed", String(on));
+      button.parentElement.querySelector("input").checked = on;
+    }
+    toolbar.firstChild.textContent =
+      translate("Selected") + " · " + selection.size;
+    const buttons = toolbar.querySelectorAll("button");
+    buttons[0].disabled = !selection.size || !paths.length;
+    buttons[1].disabled = !selection.size;
+  }
+  function assign(path) {
+    if (path && selection.size)
+      return catalogChange(
+        "assign",
+        path,
+        "",
+        [...selection].map((x) => decision(x)),
+      );
+  }
+  for (const path of [...paths, ""]) {
+    const folder = document.createElement("details"),
+      summary = document.createElement("summary");
+    const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+    const members = recipes.filter((x) =>
+      path
+        ? lines(x.data.category)
+            .map((v) => v.trim())
+            .includes(path)
+        : !lines(x.data.category).map((v) => v.trim()).length,
+    );
+    const label = path ? path.split("/").pop() : translate("Uncategorized");
+    summary.textContent = label + " · " + members.length;
+    folder.dataset.path = path;
+    folder.append(summary);
+    (folders.get(parent) || root).append(folder);
+    folders.set(path, folder);
+    folder.open = page?.expanded?.includes(path) ?? false;
+    folder.ontoggle = () => {
+      if (root.isConnected) {
+        page.expanded = [...folders].filter(([, v]) => v.open).map(([k]) => k);
+        replacePage();
+      }
+    };
+    summary.ondblclick = (e) => {
+      e.preventDefault();
+      folder.open = true;
+    };
+    summary.onclick = (e) => {
+      if (e.detail === 2) {
+        e.preventDefault();
+        folder.open = true;
+      }
+    };
+    if (manage && path) {
+      folder.ondragover = (e) => {
+        e.stopPropagation();
+        if (selection.size) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }
+      };
+      folder.ondrop = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        assign(path);
+      };
+      const tools = document.createElement("div");
+      tools.className = "row";
+      const add = document.createElement("button");
+      add.textContent = translate("Add subcategory");
+      add.onclick = () => {
+        el("parentFolder").value = path;
+        el("newFolder").focus();
+      };
+      const del = document.createElement("button");
+      del.textContent = translate("Delete category");
+      del.onclick = () =>
+        removeRecipes(
+          recipes.filter((x) =>
+            lines(x.data.category)
+              .map((v) => v.trim())
+              .some((p) => p === path || p.startsWith(path + "/")),
+          ),
+          path,
+          true,
+        );
+      tools.append(add, del);
+      folder.append(tools);
+    }
+    members.forEach((row, i) => {
+      const line = document.createElement("div"),
+        button = document.createElement("button");
+      line.className = "treeLine";
+      button.className = "treeRecipe";
+      button.dataset.recipe = row.id;
+      button.dataset.path = path;
+      button.innerHTML = esc(row.data.title) + snippet(row.data.description);
+      button.title = row.data.title;
+      if (manage) {
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.setAttribute("aria-label", row.data.title);
+        function select(e, toggle) {
+          if (source !== path) {
+            selection.clear();
+            anchor = null;
+            source = path;
+          }
+          if (!toggle && !e.shiftKey) selection.clear();
+          if (e.shiftKey && anchor !== null) {
+            for (const x of members.slice(
+              Math.min(i, anchor),
+              Math.max(i, anchor) + 1,
+            ))
+              selection.add(x);
+          } else {
+            if (toggle && selection.has(row)) selection.delete(row);
+            else selection.add(row);
+            anchor = i;
+          }
+          refresh();
+        }
+        box.onclick = (e) => select(e, true);
+        button.onclick = (e) => select(e, e.ctrlKey || e.metaKey);
+        button.ondblclick = () => read(row.id);
+        button.draggable = true;
+        button.ondragstart = (e) => {
+          if (source !== path || !selection.has(row)) select(e, false);
+          e.dataTransfer.effectAllowed = "copy";
+          e.dataTransfer.setData("text/plain", String(row.id));
+        };
+        line.append(box);
+      } else {
+        button.onclick = (e) => {
+          if (!e.detail || window.matchMedia("(pointer: coarse)").matches)
+            read(row.id);
+        };
+        button.ondblclick = () => {
+          if (page.name === "library") read(row.id);
+        };
+      }
+      line.append(button);
+      folder.append(line);
+    });
+  }
+}
+
 startApp();
