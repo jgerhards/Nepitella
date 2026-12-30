@@ -1,5 +1,18 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Cornflower: "Kornblume",
+  "From the archive": "Aus dem Archiv",
+  "Open recipe": "Rezept öffnen",
+  "Surprise me": "Überrasch mich",
+  "Pick up where you left off": "Zuletzt angesehen",
+  "What’s new in Nepitella": "Neues in Nepitella",
+  "Add top-level category": "Hauptkategorie hinzufügen",
+  "Discover recipes with Surprise me.":
+    "Mit „Überrasch mich“ Rezepte entdecken.",
+  "Preview earlier versions in History.":
+    "Frühere Versionen im Verlauf ansehen.",
+  "Sort results by title, date added or last edit.":
+    "Nach Titel, Erstellungsdatum oder letzter Änderung sortieren.",
   "Current version": "Aktuelle Version",
   "Exit cooking view": "Kochansicht verlassen",
   "Current editor": "Aktueller Entwurf",

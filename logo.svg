@@ -1,20 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Nepitella</title>
-  <g fill="none" stroke="#517b38" stroke-width="2.3" stroke-linecap="round">
-    <path d="M7 59Q36 44 49 9M24 47Q19 37 10 31M40 27L39 16M43 22L54 19"/>
-  </g>
-  <path fill="#638e3c" d="M24 46C9 48 7 37 4 29Q23 30 24 46M30 41Q40 24 59 34Q48 45 30 41"/>
-  <path fill="#86ac49" d="M31 39Q14 31 21 13Q36 20 31 39M27 46Q39 39 52 51Q36 55 27 46"/>
-  <path fill="none" stroke="#41672f" stroke-linecap="round" stroke-width="1.25" d="M23 45L10 34M30 38L23 21M32 40L51 34M28 46L45 49"/>
-  <defs>
-    <g id="bloom">
-      <path fill="#3262da" stroke="#a2bcff" stroke-width=".6" d="M0-3C-6-10-10 0-5 1C-11 5-1 10 0 5C3 11 11 4 5 1C11-2 5-10 2-5C4-10-4-10 0-3Z"/>
-      <circle r="2" fill="#e1edff"/>
-      <circle r="1" fill="#efb845"/>
-    </g>
-  </defs>
-  <use href="#bloom" transform="translate(49 10) rotate(18)"/>
-  <use href="#bloom" transform="translate(37 17) scale(.8)"/>
-  <use href="#bloom" transform="translate(54 21) rotate(32) scale(.76)"/>
-  <use href="#bloom" transform="translate(43 26) scale(.64)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 74">
+<title>Nepitella</title>
+<defs>
+ <linearGradient id="green" x2="1" y2="1"><stop stop-color="#a9bc57"/><stop offset="1" stop-color="#497436"/></linearGradient>
+ <radialGradient id="blue"><stop stop-color="#d8ecff"/><stop offset=".65" stop-color="#80aef8"/><stop offset="1" stop-color="#4f79d8"/></radialGradient>
+ <g id="leaf"><path fill="url(#green)" stroke="#507231" stroke-width=".7" d="M0 0Q5-16 25-10Q15 4 0 0Z"/><path d="M0 0L19-8" stroke="#476732" stroke-width=".9"/></g>
+ <g id="flower" fill="url(#blue)" stroke="#4769b2" stroke-width=".65">
+  <path d="M-3-4C-9-14 8-15 4-4C14-11 17 5 5 3C14 11 0 17 0 6C-4 17-17 8-5 2C-17 4-12-12-3-4Z"/>
+  <circle r="3" fill="#fff3ba"/><circle r="1.5" fill="#e1a438" stroke="none"/>
+ </g>
+</defs>
+<path d="M5 68Q39 52 59 11M24 55Q17 41 16 28M34 45Q28 28 34 14M43 32Q53 28 65 30" stroke="#537435" stroke-width="2.1" stroke-linecap="round" fill="none"/>
+<use href="#leaf" transform="translate(22 57) rotate(-105)"/>
+<use href="#leaf" transform="translate(24 56) rotate(34) scale(1.25)"/>
+<use href="#leaf" transform="translate(35 43) rotate(11) scale(1.32)"/>
+<use href="#leaf" transform="translate(32 36) rotate(-94) scale(.8)"/>
+<use href="#leaf" transform="translate(46 28) rotate(-69) scale(.68)"/>
+<use href="#flower" transform="translate(16 28) rotate(-18) scale(.9)"/>
+<use href="#flower" transform="translate(34 13) rotate(8) scale(.81)"/>
+<use href="#flower" transform="translate(59 13) rotate(-15)"/>
+<use href="#flower" transform="translate(66 31) scale(.78)"/>
 </svg>

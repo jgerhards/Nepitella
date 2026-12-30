@@ -153,6 +153,9 @@ def edit_catalog(request, rows):
     if kind not in ("category", "tags"):
         return bad
     tag = kind == "tags"
+    if not tag and op in ("add", "move"):
+        prefix, separator, label = name.rpartition("/")
+        name = prefix + separator + label[:1].upper() + label[1:]
     known = catalog(rows, True)
     entries = known["tagNames" if tag else "categories"]
     shared = CatalogEntry.objects.filter(kind=kind)

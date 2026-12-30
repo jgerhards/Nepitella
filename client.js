@@ -837,6 +837,109 @@ window.addEventListener("resize", () => {
   if (innerWidth !== menuWidth) closeMenus();
   menuWidth = innerWidth;
 });
+
+function recentIds() {
+  return (sessionStorage.getItem("recent-" + state.uid) || "")
+    .split(",")
+    .map(Number)
+    .filter(Boolean);
+}
+function renderHome() {
+  const host = el("homeContent");
+  const rows = state.rows
+    .filter((r) => !r.draft)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+  if (!rows.length) {
+    host.innerHTML =
+      "<section><h1>" +
+      translate("Your cookbook is empty") +
+      "</h1>" +
+      (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "") +
+      "</section>";
+    return;
+  }
+  const recent = recentIds()
+    .map((id) => rows.find((r) => r.id === id))
+    .filter(Boolean)
+    .slice(0, 3);
+  function entry(row, reading) {
+    return (
+      '<button class=homeEntry onclick="read(' +
+      row.id +
+      ')">' +
+      (reading && row.image
+        ? '<img alt="" src="/photo/' + row.id + '/">'
+        : "") +
+      "<span>" +
+      esc(row.data.title) +
+      "</span>" +
+      (reading
+        ? ""
+        : "<small>" +
+          esc(row.date.split("-").reverse().join(".")) +
+          "</small>") +
+      "</button>"
+    );
+  }
+  host.innerHTML =
+    "<section id=featured></section><div class=homeLists>" +
+    (recent.length
+      ? "<div><h2>" +
+        translate("Pick up where you left off") +
+        "</h2>" +
+        recent.map((r) => entry(r, true)).join("") +
+        "</div>"
+      : "") +
+    "<div><div class=row><h2>" +
+    translate("Recently added") +
+    "</h2>" +
+    btn(translate("View all"), "library()") +
+    "</div>" +
+    rows
+      .slice(0, 5)
+      .map((r) => entry(r, false))
+      .join("") +
+    "</div></div><details class=homeNews><summary>" +
+    translate("What’s new in Nepitella") +
+    "</summary><ul>" +
+    [
+      "Discover recipes with Surprise me.",
+      "Preview earlier versions in History.",
+      "Sort results by title, date added or last edit.",
+    ]
+      .map((t) => "<li>" + translate(t) + "</li>")
+      .join("") +
+    "</ul></details>";
+  const photos = rows.filter((r) => r.image);
+  function feature(row) {
+    const box = el("featured");
+    box.innerHTML =
+      "<div><small>" +
+      translate("From the archive") +
+      "</small><h1>" +
+      esc(row.data.title) +
+      "</h1>" +
+      snippet(row.data.description) +
+      "<div class=row>" +
+      btn(translate("Open recipe"), "read(" + row.id + ")", true) +
+      (rows.length > 1
+        ? "<button id=shuffle>⤨ " + translate("Surprise me") + "</button>"
+        : "") +
+      '</div></div><img alt="" src="' +
+      (row.image ? "/photo/" + row.id + "/" : "/logo.svg") +
+      '" class="' +
+      (row.image ? "cover" : "sprig") +
+      '">';
+    if (el("shuffle"))
+      el("shuffle").onclick = () => {
+        const others = rows.filter((r) => r.id !== row.id);
+        feature(others[Math.floor(Math.random() * others.length)]);
+        el("shuffle").focus({ preventScroll: true });
+      };
+  }
+  const pool = photos.length ? photos : rows;
+  feature(pool[Math.floor(Date.now() / 86400000) % pool.length]);
+}
 async function landing() {
   await library(false, true);
 }
@@ -867,21 +970,10 @@ async function library(
   }
   if (mode !== "all") el("headerQuery").value = "";
   if (start) {
-    const recent = state.rows.filter((x) => !x.draft).slice(0, 6);
     app.innerHTML =
-      "<div class=cookbook><section id=folders></section><div><section class=welcome><div><h1>" +
-      translate("My cookbook") +
-      "</h1><div class=row>" +
-      btn(translate("Browse recipes"), "library()", true) +
-      '</div></div><img src="/logo.svg" alt=""></section><h2>' +
-      translate(
-        recent.length
-          ? translate("Recently added")
-          : translate("Your cookbook is empty"),
-      ) +
-      "</h2><div class=grid id=cards></div></div></div>";
+      "<div class=cookbook><section id=folders></section><div id=homeContent></div></div>";
     drawTree(false);
-    el("cards").innerHTML = cards(recent);
+    renderHome();
     return;
   }
   const global = mode === "all";
@@ -3746,6 +3838,11 @@ async function read(id) {
   if (!(await navigate("read", id))) return;
   current = find(id);
   if (!current) return library();
+  if (!current.draft)
+    sessionStorage.setItem(
+      "recent-" + state.uid,
+      [id, ...recentIds().filter((x) => x !== id)].slice(0, 5).join(","),
+    );
   step = 0;
   const d = current.data;
   app.innerHTML =
@@ -4059,6 +4156,8 @@ function renderPreferences(
     translate("Botanical") +
     '</option><option value="alpine">' +
     translate("Alpine Blue") +
+    '</option><option value="cornflower">' +
+    translate("Cornflower") +
     "</option></select></label><label class=prefRow>" +
     translate("Appearance") +
     '<select id="appearanceChoice"><option value="auto">' +
@@ -4373,8 +4472,17 @@ function snippet(text) {
     "</p>"
   );
 }
+function displayPath(path) {
+  return path
+    .split("/")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("/");
+}
 function categoryText(data) {
-  return esc(lines(data.category).join(" · ") || translate("Uncategorized"));
+  return esc(
+    lines(data.category).map(displayPath).join(" · ") ||
+      translate("Uncategorized"),
+  );
 }
 function templateHint() {
   const select = el("form");
@@ -4391,20 +4499,23 @@ function templateHint() {
 function drawPlacements() {
   const chosen = new Set(lines(val("category")).map((v) => v.trim()));
   const box = el("placements");
+  const placementPaths = [...new Set([...(state.categories || []), ...chosen])];
   box.innerHTML =
     "<strong>" +
     translate("Categories") +
     "</strong><div>" +
-    [...new Set([...(state.categories || []), ...chosen])]
-      .map((path, i) => check("placement" + i, path, chosen.has(path)))
+    placementPaths
+      .map((path, i) =>
+        check("placement" + i, displayPath(path), chosen.has(path)),
+      )
       .join("") +
     "</div><small>" +
     translate("No selection means Uncategorized.") +
     "</small>";
   box.querySelectorAll("input").forEach(
-    (field) =>
+    (field, i) =>
       (field.oninput = () => {
-        const path = field.parentElement.textContent.trim();
+        const path = placementPaths[i];
         if (field.checked) chosen.add(path);
         else chosen.delete(path);
         el("category").value = [...chosen].join("\n");
@@ -4537,9 +4648,7 @@ async function catalogChange(
   if (view.name === "library") {
     drawTree(false);
     if (el("resultCount")) return search();
-    el("cards").innerHTML = cards(
-      state.rows.filter((x) => !x.draft).slice(0, 6),
-    );
+    renderHome();
     return;
   }
   await redraw(kind === "tags" ? tagDictionary : categories);
@@ -4702,10 +4811,52 @@ function withTree() {
   app.firstChild.append(content);
   drawTree(false);
 }
+function treeIcon(folder) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "treeIcon");
+  svg.innerHTML = folder
+    ? '<path d="M2 6Q2 4 4 4H10L13 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z"/>'
+    : '<path d="M5 2H14L19 7V22H5ZM14 2V8H19M8 12H16M8 16H15"/>';
+  return svg;
+}
+function bindDescription(button, text) {
+  function close() {
+    el("recipeTip")?.remove();
+  }
+  button.onpointerenter = (e) => {
+    if (e.pointerType !== "mouse") return;
+    close();
+    const tip = document.createElement("div");
+    tip.id = "recipeTip";
+    tip.innerHTML = snippet(text);
+    button.append(tip);
+    const r = button.getBoundingClientRect(),
+      width = tip.offsetWidth;
+    tip.style.left =
+      Math.max(
+        6,
+        r.right + width + 12 < innerWidth ? r.right + 8 : r.left - width - 8,
+      ) + "px";
+    tip.style.top =
+      Math.max(6, Math.min(innerHeight - tip.offsetHeight - 6, r.top)) + "px";
+  };
+  button.addEventListener("pointerleave", close);
+  button.addEventListener("pointerdown", close);
+}
 function drawTree(manage) {
+  const compare = new Intl.Collator(state.language || "en", {
+    numeric: true,
+    sensitivity: "base",
+  }).compare;
   const root = el("folders"),
-    paths = state.categories || [],
-    recipes = state.rows.filter((x) => !x.draft);
+    paths = [...(state.categories || [])].sort((a, b) =>
+      compare(displayPath(a), displayPath(b)),
+    ),
+    recipes = state.rows
+      .filter((x) => !x.draft)
+      .sort((a, b) => compare(a.data.title, b.data.title));
   const folders = new Map(),
     selection = new Set();
   let draggingRecipe = false,
@@ -4754,13 +4905,25 @@ function drawTree(manage) {
       if (moving) dropFolder("");
     };
     for (const path of paths) {
-      el("parentFolder").add(new Option(path, path));
-      el("destination").add(new Option(path, path));
+      el("parentFolder").add(new Option(displayPath(path), path));
+      el("destination").add(new Option(displayPath(path), path));
     }
     toolbar.querySelectorAll("button")[0].onclick = () =>
       assign(val("destination"));
     toolbar.querySelectorAll("button")[1].onclick = () =>
       removeRecipes([...selection], source, false);
+    app.onkeydown = (e) => {
+      if (
+        e.key !== "Delete" ||
+        e.repeat ||
+        !selection.size ||
+        e.target.closest("input:not([type=checkbox]),textarea,select") ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      e.preventDefault();
+      removeRecipes([...selection], source, false);
+    };
     refresh();
   }
   function refresh() {
@@ -4826,7 +4989,16 @@ function drawTree(manage) {
         [...selection].map((x) => decision(x)),
       );
   }
-  for (const path of [...paths, ""]) {
+  const branchOrder = [...paths, ""].sort((a, b) => {
+    const left = (a || translate("Uncategorized")).split("/");
+    const right = (b || translate("Uncategorized")).split("/");
+    for (let i = 0; i < Math.min(left.length, right.length); i++) {
+      const order = compare(left[i], right[i]);
+      if (order) return order;
+    }
+    return left.length - right.length;
+  });
+  for (const path of branchOrder) {
     const folder = document.createElement("details"),
       summary = document.createElement("summary");
     const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
@@ -4838,7 +5010,7 @@ function drawTree(manage) {
         : !lines(x.data.category).map((v) => v.trim()).length,
     );
     const label = path ? path.split("/").pop() : translate("Uncategorized");
-    summary.textContent = label + " · " + members.length;
+    summary.append(treeIcon(true), displayPath(label) + " · " + members.length);
     folder.dataset.path = path;
     folder.append(summary);
     (folders.get(parent) || root).append(folder);
@@ -4933,8 +5105,9 @@ function drawTree(manage) {
         button.setAttribute("aria-current", "page");
       button.dataset.recipe = row.id;
       button.dataset.path = path;
-      button.innerHTML = esc(row.data.title) + snippet(row.data.description);
-      button.title = row.data.title;
+      button.append(treeIcon(false), row.data.title);
+      if (row.data.description?.trim())
+        bindDescription(button, row.data.description);
       if (manage) {
         const box = document.createElement("input");
         box.type = "checkbox";
@@ -5080,9 +5253,10 @@ function treeActions(title, actions, anchor) {
 }
 async function folderMenu(path, remove, anchor) {
   const { action } = await treeActions(
-    path || translate("Uncategorized"),
+    displayPath(path) || translate("Uncategorized"),
     [
       "New recipe",
+      ...(state.manager ? ["Add top-level category"] : []),
       ...(state.manager && path
         ? ["Add subcategory", "Rename", "Move", "Delete"]
         : []),
@@ -5090,11 +5264,22 @@ async function folderMenu(path, remove, anchor) {
     anchor,
   );
   if (action === "New recipe" && state.staff) return edit(undefined, path);
+  if (state.manager && action === "Add top-level category") {
+    const result = await treeDialog(
+      translate(action),
+      input("treeName", translate("New category")) +
+        "<button value=save class=primary>" +
+        translate("Add") +
+        "</button>",
+    );
+    if (result.action === "save") return catalogChange("add", "", result.name);
+    return;
+  }
   if (!state.manager || !path) return;
   if (action === "Delete") return remove();
   if (action === "Add subcategory") {
     const result = await treeDialog(
-      translate(action) + " · " + path,
+      translate(action) + " · " + displayPath(path),
       input("treeName", translate("New category")) +
         "<button class=primary value=save>" +
         translate("Add") +
@@ -5193,7 +5378,7 @@ function inFolder(path, folder) {
   return path === folder || path.startsWith(folder + "/");
 }
 async function moveFolder(path, parent, label) {
-  const target = (parent ? parent + "/" : "") + label;
+  const target = (parent ? parent + "/" : "") + displayPath(label);
   if (!label || label.includes("/") || inFolder(parent, path)) {
     showError(translate("Invalid category name or parent"));
     return;
@@ -5212,10 +5397,14 @@ async function moveFolder(path, parent, label) {
 async function editFolder(path, action = "Rename or move") {
   const parent = path.split("/").slice(0, -1).join("/");
   const result = await treeDialog(
-    translate(action) + " · " + path,
+    translate(action) + " · " + displayPath(path),
     (action === "Move"
       ? ""
-      : input("treeName", translate("Category"), path.split("/").pop())) +
+      : input(
+          "treeName",
+          translate("Category"),
+          displayPath(path.split("/").pop()),
+        )) +
       (action === "Rename"
         ? ""
         : "<label>" +
@@ -5232,7 +5421,7 @@ async function editFolder(path, action = "Rename or move") {
                 '" ' +
                 (p === parent ? "selected" : "") +
                 ">" +
-                esc(p) +
+                esc(displayPath(p)) +
                 "</option>",
             )
             .join("") +

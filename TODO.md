@@ -19,6 +19,9 @@
 
 ## Other open work
 
+- [ ] Review the available color schemes and select at most three to keep.
+- [ ] Design a mobile recipe description preview in the category tree. Preserve tap to open and long press for actions.
+
 - [ ] Evaluate Tailscale Serve or equivalent network access controls before extending access beyond the current VPN. Verify allowed devices, HTTPS trust and denied access from outside the private network.
 - [ ] Bring back ingredient groups with heading-like syntax and combined totals.
 - [ ] Localize template names, section names and descriptions independently of recipe text. Fall back to the original wording for missing translations.
