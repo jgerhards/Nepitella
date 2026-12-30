@@ -200,4 +200,4 @@ Drag a category heading onto another folder in Management → Categories to move
 
 In either folder tree, right-click a recipe, long-press it or focus it and press Shift+F10. Visitors can open it, maintainers can also edit it, and managers can rename or delete it. Renaming changes the title everywhere. Delete opens the usual placement and permanent deletion choices.
 
-Managers can also right-click, long-press or press Shift+F10 on a category heading in either tree. Choose **Add subcategory**, **Rename**, **Move** or **Delete**. Uncategorized is permanent and has no category actions.
+Managers can also right-click, long-press or press Shift+F10 on a category heading in either tree. Choose **Add subcategory**, **Rename**, **Move** or **Delete**. Uncategorized is permanent. Maintainers can choose **New recipe** from the menu on any category to preselect that folder. Starting from Uncategorized leaves all categories unchecked. Right-click or long-press opens the compact menu beside the item. Use arrow keys to navigate, then Enter to select or Escape to dismiss.

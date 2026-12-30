@@ -2988,8 +2988,8 @@ async function finishExit(keep) {
   dialog.close();
   await library(keep);
 }
-async function edit(id) {
-  if (!(await navigate("edit", id))) return;
+async function edit(id, folder = "") {
+  if (!(await navigate("edit", id, folder))) return;
   if (!id && !state.formats.some((f) => f.current)) {
     app.innerHTML =
       "<section><h2>" +
@@ -3001,7 +3001,10 @@ async function edit(id) {
     return;
   }
   editing = true;
-  current = find(id) || { data: {} };
+  current = find(id) || {
+    data:
+      folder && state.categories?.includes(folder) ? { category: folder } : {},
+  };
   const d = current.data;
   app.innerHTML =
     "<h1>" +
@@ -4616,8 +4619,8 @@ function drawTree(manage) {
         path,
         true,
       );
-    if (state.manager && path)
-      bindTreeMenu(summary, () => folderMenu(path, remove));
+    if (state.staff)
+      bindTreeMenu(summary, (anchor) => folderMenu(path, remove, anchor));
     if (manage && path) {
       summary.draggable = true;
       summary.ondragstart = (e) => {
@@ -4721,17 +4724,18 @@ function drawTree(manage) {
           if (page.name === "library") read(row.id);
         };
       }
-      bindTreeMenu(button, () => treeRecipeMenu(row, path));
+      bindTreeMenu(button, (anchor) => treeRecipeMenu(row, path, anchor));
       line.append(button);
       folder.append(line);
     });
   }
 }
 
-function treeDialog(title, body) {
+function treeDialog(title, body, anchor) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
-    dialog.className = "treeDialog";
+    dialog.className = anchor ? "treeDialog treeContext" : "treeDialog";
+    const listeners = new AbortController();
     dialog.setAttribute("aria-labelledby", "treeTitle");
     dialog.innerHTML =
       "<form method=dialog><h2 id=treeTitle>" +
@@ -4742,6 +4746,7 @@ function treeDialog(title, body) {
       translate("Cancel") +
       "</button></form>";
     dialog.onclose = () => {
+      listeners.abort();
       const result = {
         action: dialog.returnValue,
         name: val("treeName").trim(),
@@ -4751,11 +4756,61 @@ function treeDialog(title, body) {
       resolve(result);
     };
     document.body.append(dialog);
-    dialog.showModal();
+    if (anchor) positionTreeMenu(dialog, anchor, listeners.signal);
+    else dialog.showModal();
     dialog.querySelector("input")?.select();
   });
 }
-function treeActions(title, actions) {
+function positionTreeMenu(menu, { button, x, y }, signal) {
+  const rect = button.getBoundingClientRect();
+  menu.show();
+  const width = menu.offsetWidth,
+    height = menu.offsetHeight;
+  const left = x ?? rect.left + 12,
+    top = y ?? rect.bottom;
+  menu.style.left =
+    Math.max(8, Math.min(innerWidth - width - 8, left + 3)) + "px";
+  menu.style.top =
+    Math.max(
+      8,
+      Math.min(
+        innerHeight - height - 8,
+        top + height + 8 <= innerHeight ? top : (y ?? rect.top) - height,
+      ),
+    ) + "px";
+  const dismiss = () => {
+    if (menu.open) menu.close("cancel");
+  };
+  const outside = (e) => {
+    if (!menu.contains(e.target)) dismiss();
+  };
+  document.addEventListener("pointerdown", outside, { capture: true, signal });
+  document.addEventListener("focusin", outside, { signal });
+  document.addEventListener("scroll", outside, { capture: true, signal });
+  window.addEventListener("resize", dismiss, { signal });
+  menu.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      dismiss();
+      button.focus({ preventScroll: true });
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const items = [...menu.querySelectorAll("button")];
+    const index = items.indexOf(document.activeElement);
+    const next =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? items.length - 1
+          : (index + items.length + (e.key === "ArrowUp" ? -1 : 1)) %
+            items.length;
+    items[next].focus({ preventScroll: true });
+  };
+  menu.querySelector("button").focus({ preventScroll: true });
+}
+function treeActions(title, actions, anchor) {
   return treeDialog(
     title,
     actions
@@ -4764,16 +4819,22 @@ function treeActions(title, actions) {
           '<button value="' + esc(a) + '">' + esc(translate(a)) + "</button>",
       )
       .join(""),
+    anchor,
   );
 }
-async function folderMenu(path, remove) {
-  const { action } = await treeActions(path, [
-    "Add subcategory",
-    "Rename",
-    "Move",
-    "Delete",
-  ]);
-  if (!state.manager) return;
+async function folderMenu(path, remove, anchor) {
+  const { action } = await treeActions(
+    path || translate("Uncategorized"),
+    [
+      "New recipe",
+      ...(state.manager && path
+        ? ["Add subcategory", "Rename", "Move", "Delete"]
+        : []),
+    ],
+    anchor,
+  );
+  if (action === "New recipe" && state.staff) return edit(undefined, path);
+  if (!state.manager || !path) return;
   if (action === "Delete") return remove();
   if (action === "Add subcategory") {
     const result = await treeDialog(
@@ -4788,13 +4849,13 @@ async function folderMenu(path, remove) {
   }
   if (action === "Rename" || action === "Move") return editFolder(path, action);
 }
-async function treeRecipeMenu(row, path) {
+async function treeRecipeMenu(row, path, anchor) {
   const actions = [
     "Open",
     ...(state.staff ? ["Edit"] : []),
     ...(state.manager ? ["Rename", "Delete"] : []),
   ];
-  const { action } = await treeActions(row.data.title, actions);
+  const { action } = await treeActions(row.data.title, actions, anchor);
   if (action === "Open") return read(row.id);
   if (action === "Edit" && state.staff) return edit(row.id);
   if (!state.manager) return;
@@ -4819,10 +4880,10 @@ function bindTreeMenu(button, showMenu) {
     clearTimeout(timer);
     origin = null;
   }
-  function open() {
+  function open(point) {
     cancel();
     if (!button.isConnected || document.querySelector("dialog[open]")) return;
-    showMenu();
+    showMenu({ button, x: point?.[0], y: point?.[1] });
   }
   button.setAttribute("aria-haspopup", "dialog");
   // A synthetic click on release would otherwise hit the newly opened dialog.
@@ -4836,7 +4897,7 @@ function bindTreeMenu(button, showMenu) {
   button.oncontextmenu = (e) => {
     if (origin) held = true;
     e.preventDefault();
-    open();
+    open(origin || (e.clientX || e.clientY ? [e.clientX, e.clientY] : null));
   };
   button.onkeydown = (e) => {
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
@@ -4851,7 +4912,7 @@ function bindTreeMenu(button, showMenu) {
     origin = [e.clientX, e.clientY];
     timer = setTimeout(() => {
       held = true;
-      open();
+      open(origin);
     }, 550);
   };
   button.onpointermove = (e) => {

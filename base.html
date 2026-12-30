@@ -169,19 +169,21 @@ label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:c
 #versionActions{display:contents}
 #templateEditor>button{margin-top:14px}
 
-.cookbook{display:grid;grid-template-columns:minmax(15rem,26%) minmax(0,1fr);gap:1rem;align-items:start}
+@media(min-width:761px){main:has(>.cookbook){width:min(1380px,96%)}}
+.cookbook{display:grid;grid-template-columns:clamp(16rem,31%,26rem) minmax(0,1fr);gap:1rem;align-items:start}
 #folders{max-height:75vh;overflow:auto;overflow-wrap:anywhere}
 #folders details{padding:0 0 0 .65rem;margin:0;border:0;border-left:1px solid var(--line);border-radius:0}
 #folders summary{cursor:pointer;padding:.65rem .3rem;color:var(--leaf);font-weight:600;min-height:44px}
 #folders summary:hover,#folders summary:focus-visible{background:var(--soft)}
-.treeLine{display:flex;align-items:center;gap:.45rem;margin:.25rem 0}
-.treeRecipe{flex:1;min-width:0;text-align:left;background:transparent;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+.treeLine{display:flex;align-items:center;gap:.45rem;margin:0}
+.treeRecipe{border:0;padding:4px 8px;line-height:1.3;min-height:32px;flex:1;min-width:0;text-align:left;background:transparent;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
 .treeRecipe:hover,.treeRecipe[aria-pressed=true],#tagOptions [aria-selected=true]{background:var(--action);color:white}
 .treeTools{position:sticky;top:0;background:var(--panel);padding:.5rem;z-index:1}
 .treeTools select,.tagLine label{flex:1;min-width:9rem}
 .snippet,.recipeDescription{overflow-wrap:anywhere;white-space:pre-wrap;font-weight:400}
 .snippet{margin:.25rem 0 .65rem;font-size:.94rem}
-.treeRecipe .snippet{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0;font-size:.84rem}
+@media(pointer:coarse){.treeRecipe{min-height:44px}}
+.treeRecipe .snippet{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin:0;font-size:.84rem}
 #tagOptions,#placements>div{max-height:13rem;overflow:auto}
 #tagOptions button{display:block;width:100%;text-align:left}
 #placements label{margin:0;min-height:44px;display:flex;align-items:center;gap:.5rem;overflow-wrap:anywhere}
@@ -197,6 +199,14 @@ label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:c
 #folders summary[draggable=true]{cursor:grab}
 #folders summary.dropHere,#topDrop{background:var(--soft);outline:2px dashed var(--leaf)}
 #topDrop{position:absolute;inset:0;z-index:2;padding:.65rem;text-align:center}.treeTools:has(#topDrop:not([hidden])){position:sticky}
+
+.treeContext{position:fixed;inset:auto;margin:0;padding:5px;width:max-content;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;border-radius:12px;box-shadow:0 6px 24px #0003;z-index:100}
+.treeContext form{gap:1px}
+.treeContext h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.treeContext button{background:transparent;text-align:left;min-height:32px;line-height:1.2;padding:6px 14px;border:0;border-radius:7px;white-space:normal}
+.treeContext button:hover,.treeContext button:focus-visible{background:var(--action);color:white;outline-offset:-2px}
+.treeContext button[value=cancel]{border-top:1px solid var(--line);border-radius:0 0 7px 7px}
+@media(pointer:coarse){.treeContext button{min-height:44px}}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
