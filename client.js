@@ -3764,7 +3764,8 @@ async function read(id) {
     "<div class=row>" +
     (state.staff
       ? btn(translate("Edit"), "edit(" + id + ")") +
-        btn(translate("Copy recipe"), "copyRecipe(current)")
+        btn(translate("Copy recipe"), "copyRecipe(current)") +
+        btn(translate("History"), "historyList()")
       : "") +
     btn(translate("Layout"), "toggleLayout()") +
     btn(translate("Keep awake"), "awake(this)") +
@@ -4247,12 +4248,18 @@ async function persistPreferences() {
   feedback("Changes saved");
 }
 async function historyList() {
-  if (!editing || !state.staff || !current.id || el("revisionView")) return;
+  if (
+    (!editing && page.name !== "read") ||
+    !state.staff ||
+    !current.id ||
+    el("revisionView")
+  )
+    return;
   const view = page;
   const { versions } = await post("history", { id: current.id });
-  if (page !== view || !editing || el("revisionView")) return;
+  if (page !== view || el("revisionView")) return;
   if (dirty && !current.draft) versions.unshift(current.data);
-  const docs = [documentData(), ...versions];
+  const docs = [editing ? documentData() : current.data, ...versions];
   const dialog = document.createElement("dialog");
   dialog.id = "revisionView";
   dialog.setAttribute("aria-labelledby", "revisionHeading");
@@ -4320,9 +4327,10 @@ async function historyList() {
     if (index) {
       const use = document.createElement("button");
       use.textContent = translate("Use in editor");
-      use.onclick = () => {
+      use.onclick = async () => {
         dialog.close();
-        restoreRevision(d);
+        if (!editing) await edit(current.id);
+        if (editing) restoreRevision(d);
       };
       preview.prepend(use);
     }
@@ -4332,7 +4340,7 @@ async function historyList() {
     const item = document.createElement("button");
     item.textContent = i
       ? translate("Version") + " " + (docs.length - i)
-      : translate("Current editor");
+      : translate(editing ? "Current editor" : "Current version");
     item.title = d.title || "";
     item.onclick = () => select(i);
     list.append(item);

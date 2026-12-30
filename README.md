@@ -212,4 +212,4 @@ Published titles must be unique across the cookbook, including private recipes. 
 
 Before upgrading to migration 0008, resolve any conflicting published titles using the current editor. The migration stops on duplicates and leaves the names unchanged.
 
-Maintainers can open History from the editor of a saved recipe. Select an earlier version to preview it, then choose Use in editor to load its fields or Close to leave edits unchanged. Working copies include their published parent's history. In guided cooking, use Exit cooking view to return to the full recipe. Click Management directly for its overview or tap the overview entry on touchscreens.
+Maintainers can open History while viewing or editing a saved recipe. Select an earlier version to preview it, then choose Use in editor to load its fields or Close to leave edits unchanged. Working copies include their published parent's history. In guided cooking, use Exit cooking view to return to the full recipe. Click Management directly for its overview or tap the overview entry on touchscreens.

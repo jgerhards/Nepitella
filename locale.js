@@ -1,5 +1,6 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Current version": "Aktuelle Version",
   "Exit cooking view": "Kochansicht verlassen",
   "Current editor": "Aktueller Entwurf",
   Version: "Version",

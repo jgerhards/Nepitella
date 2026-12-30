@@ -1209,7 +1209,7 @@ test("Reader toggles cooking and editor history previews without overwriting", a
   const { w, d } = await treeFixture(t);
   w.fixture.rows[0].data.steps = "Mix well.";
   await w.api.read(7);
-  assert.equal(d.querySelector('[onclick="historyList()"]'), null);
+  assert.ok(d.querySelector('[onclick="historyList()"]'));
   w.api.guide(0);
   assert.equal(
     d.querySelector("#cookingToggle").textContent,
@@ -1232,4 +1232,19 @@ test("Reader toggles cooking and editor history previews without overwriting", a
   d.querySelector("#revisionView section button").click();
   assert.equal(d.querySelector("#title").value, "Old <img>");
   assert.equal(d.querySelector("#revisionView"), null);
+});
+
+test("Reader history opens the selected revision in the editor for maintainers only", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.staff = false;
+  await w.api.read(7);
+  assert.equal(d.querySelector('[onclick="historyList()"]'), null);
+  w.fixture.staff = true;
+  await w.api.read(7);
+  w.request = async () => ({ versions: [{ title: "Prior" }] });
+  await w.api.historyList();
+  d.querySelector("#revisionView aside button:last-child").click();
+  d.querySelector("#revisionView section button").click();
+  await waitFor(() => d.querySelector("#title")?.value === "Prior");
+  assert.equal(w.location.pathname, "/recipes/7/edit/");
 });
