@@ -29,6 +29,7 @@ class AccessTests(TestCase):
             [x["data"] for x in self.api("load").json()["rows"]], [{"title": "x"}]
         )
         self.assertEqual(self.api("save").status_code, 403)
+        self.assertEqual(self.api("history", id=1).status_code, 403)
         self.assertEqual(self.api("review").status_code, 403)
 
     def test_enrollment_and_save(self):
@@ -52,6 +53,9 @@ class AccessTests(TestCase):
         args.update(version=2, publish="no")
         draft = self.api("save", **args).json()
         self.assertNotEqual(row["id"], draft["id"])
+        self.assertEqual(
+            self.api("history", id=draft["id"]).json()["versions"][0]["title"], "test"
+        )
         args.update(
             id=draft["id"],
             version=1,

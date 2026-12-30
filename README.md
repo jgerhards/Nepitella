@@ -95,7 +95,7 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 ## Finding content
 
 Bookmark a screen such as `/preferences/`, `/management/accounts/` or `/recipes/12/` to open it again. Reload restores the current screen. Search filters, portions and cooking position stay in the tab’s history entry and are omitted from copied links. Save edits before refreshing. Access still depends on the signed-in account.
-Use **Sort by** in any search to order each result group by name, date added or last edit, in either direction. Unknown dates appear last. The category tree sits at the left edge on the landing page, recipe list and recipe reader. On small screens, tap Categories above the recipe or list to expand it.
+Use **Sort by** in any search to order each result group by name, date added or last edit, in either direction. Unknown dates appear last. The category tree sits at the left edge on the landing page and recipe list. On small screens, tap Categories above the list to expand it.
 
 Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type, title and description. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
 
@@ -211,3 +211,5 @@ Maintainers can choose **Copy recipe** from the recipe's tree menu or while view
 Published titles must be unique across the cookbook, including private recipes. Case differences and extra whitespace do not distinguish titles. Drafts may be untitled or reuse a name until publication. Search cards show the last edit in your local time when available. Older entries without revision history retain their creation date.
 
 Before upgrading to migration 0008, resolve any conflicting published titles using the current editor. The migration stops on duplicates and leaves the names unchanged.
+
+Maintainers can open History from the editor of a saved recipe. Select an earlier version to preview it, then choose Use in editor to load its fields or Close to leave edits unchanged. Working copies include their published parent's history. In guided cooking, use Exit cooking view to return to the full recipe. Click Management directly for its overview or tap the overview entry on touchscreens.

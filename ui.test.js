@@ -73,7 +73,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={copyRecipe,save,categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={guide,historyList,copyRecipe,save,categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -183,6 +183,7 @@ test("Phone menu opens on tap and drills into dictionaries with a Back control",
   assert.ok(panel.hidden);
   menu.onpointerdown({ pointerType: "touch" });
   menu.click();
+  assert.ok(panel.querySelector(".mobileOverview"));
   assert.equal(menu.getAttribute("aria-expanded"), "true");
   trigger.click();
   assert.ok(panel.classList.contains("drill"));
@@ -239,7 +240,11 @@ test("Single-button menus expose scoped actions, keyboard controls and no draft 
       cancelable: true,
     }),
   );
-  assert.equal(d.activeElement.textContent, "Management overview");
+  assert.equal(d.activeElement.textContent, "Categories");
+  assert.doesNotMatch(
+    d.querySelector("#manageChoices").textContent,
+    /Management overview/,
+  );
   d.activeElement.dispatchEvent(
     new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
   );
@@ -1088,7 +1093,7 @@ test("Copy is available in the reader but not the editor", async (t) => {
   const { w, d } = await treeFixture(t);
   await w.api.read(7);
   assert.ok(d.querySelector('button[onclick="copyRecipe(current)"]'));
-  assert.ok(d.querySelector("#folders .treeRecipe[aria-current]"));
+  assert.equal(d.querySelector("#folders"), null);
   await w.api.copyRecipe(w.fixture.rows[0]);
   assert.equal(d.querySelector("#title").value, "");
   assert.equal(d.querySelector('button[onclick*="copyRecipe"]'), null);
@@ -1194,8 +1199,37 @@ test("Recipe list tree keeps filters and opens recipes without enabling drag", a
   button.ondblclick();
   await waitFor(() => d.querySelector("#portions"));
   assert.equal(w.location.pathname, "/recipes/7/");
-  assert.ok(d.querySelector("#folders"));
+  assert.equal(d.querySelector("#folders"), null);
   w.history.back();
   await waitFor(() => d.querySelector("#query"));
   assert.equal(d.querySelector("#query").value, "No match");
+});
+
+test("Reader toggles cooking and editor history previews without overwriting", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.rows[0].data.steps = "Mix well.";
+  await w.api.read(7);
+  assert.equal(d.querySelector('[onclick="historyList()"]'), null);
+  w.api.guide(0);
+  assert.equal(
+    d.querySelector("#cookingToggle").textContent,
+    "Exit cooking view",
+  );
+  w.api.guide(-1);
+  assert.equal(d.querySelector("#cookingToggle").textContent, "Start cooking");
+  await w.api.edit(7);
+  assert.ok(d.querySelector('[onclick="historyList()"]'));
+  w.request = async () => ({
+    versions: [{ title: "Old <img>", steps: "Bake." }],
+  });
+  await w.api.historyList();
+  const list = d.querySelectorAll("#revisionView aside button");
+  assert.equal(list.length, 2);
+  list[1].click();
+  assert.match(d.querySelector("#revisionView section").textContent, /Bake/);
+  assert.equal(d.querySelector("#revisionView img"), null);
+  assert.equal(d.querySelector("#title").value, "Pear");
+  d.querySelector("#revisionView section button").click();
+  assert.equal(d.querySelector("#title").value, "Old <img>");
+  assert.equal(d.querySelector("#revisionView"), null);
 });

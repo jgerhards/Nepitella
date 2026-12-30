@@ -13,6 +13,8 @@
 
 ## Recipe authoring and discovery
 
+- [ ] [#50 Compare two recipe versions](https://github.com/jgerhards/Nepitella/issues/50)
+
 - [ ] Support named subsections within a single Instructions field. Preserve step order and subsection headings in the editor, recipe view and guided cooking.
 
 ## Other open work
