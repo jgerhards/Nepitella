@@ -199,3 +199,5 @@ In Management → Categories, select a parent to create a subcategory. Select re
 Drag a category heading onto another folder in Management → Categories to move its entire branch. Drop it on **Move to top level** to make it a root category. **Rename or move** also lets you choose a parent with a keyboard or touchscreen. Recipes retain their placements outside that branch.
 
 In either folder tree, right-click a recipe, long-press it or focus it and press Shift+F10. Visitors can open it, maintainers can also edit it, and managers can rename or delete it. Renaming changes the title everywhere. Delete opens the usual placement and permanent deletion choices.
+
+Managers can also right-click, long-press or press Shift+F10 on a category heading in either tree. Choose **Add subcategory**, **Rename**, **Move** or **Delete**. Uncategorized is permanent and has no category actions.

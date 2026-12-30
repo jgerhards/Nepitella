@@ -916,3 +916,66 @@ test("Touch scroll cancels the long press and visitors only get Open", async (t)
   );
   d.querySelector("dialog").close("cancel");
 });
+test("Category popup adds children, renames in place and moves without renaming", async (t) => {
+  const { w, d, requests } = await treeFixture(t);
+  for (const [action, field, value, op, name] of [
+    ["Add subcategory", "treeName", "Summer", "add", "Summer"],
+    ["Rename", "treeName", "Apples", "move", "Fruit/Apples"],
+    ["Move", "treeParent", "Food", "move", "Food/Pears"],
+  ]) {
+    const item = d.querySelector('details[data-path="Fruit/Pears"] summary');
+    const open = item.parentElement.open;
+    item.dispatchEvent(new w.MouseEvent("contextmenu"));
+    assert.equal(item.parentElement.open, open);
+    assert.deepEqual(
+      [...d.querySelectorAll("dialog button")].map((b) => b.value),
+      ["Add subcategory", "Rename", "Move", "Delete", "cancel"],
+    );
+    d.querySelector("dialog").close(action);
+    await waitFor(() => d.getElementById(field));
+    assert.equal(d.querySelectorAll("#treeName,#treeParent").length, 1);
+    d.getElementById(field).value = value;
+    d.querySelector("dialog").close("save");
+    await waitFor(() => !item.isConnected);
+    const sent = requests.at(-1);
+    assert.equal(sent.op, op);
+    assert.equal(sent.old, "Fruit/Pears");
+    assert.equal(sent.name, name);
+  }
+});
+test("Landing folder actions respect manager scope and preserve deletion prompts", async (t) => {
+  const { w, d, requests } = await treeFixture(t);
+  await w.api.library(false, true);
+  const folder = () => d.querySelector('details[data-path="Fruit"] summary');
+  assert.equal(
+    d.querySelector('details[data-path=""] summary').oncontextmenu,
+    null,
+  );
+  folder().dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "F10", shiftKey: true }),
+  );
+  d.querySelector("dialog").close("Delete");
+  await waitFor(() => d.querySelector("dialog.confirmation"));
+  d.querySelector("dialog").close("yes");
+  await waitFor(() => d.querySelector("dialog [value=keep]"));
+  d.querySelector("dialog").close("cancel");
+  assert.equal(requests.length, 0);
+  w.fixture.manager = false;
+  await w.api.library(false, true);
+  assert.equal(folder().oncontextmenu, null);
+});
+test("Long pressing a category leaves it closed and suppresses release taps", async (t) => {
+  const { d, w, requests } = await treeFixture(t);
+  const item = d.querySelector('details[data-path="Fruit"] summary');
+  item.onpointerdown({ pointerType: "touch", clientX: 5, clientY: 8 });
+  await waitFor(() => d.querySelector("dialog.treeDialog"));
+  const end = new w.Event("touchend", { cancelable: true });
+  item.dispatchEvent(end);
+  assert.equal(end.defaultPrevented, true);
+  d.querySelector("dialog").close("cancel");
+  item.dispatchEvent(
+    new w.MouseEvent("click", { detail: 1, cancelable: true }),
+  );
+  assert.equal(item.parentElement.open, false);
+  assert.equal(requests.length, 0);
+});
