@@ -31,9 +31,10 @@ function editor(t) {
   w.matchMedia = (query) =>
     query.includes("prefers-color-scheme") ? w.system : { matches: false };
   w.translate = (text) => text;
-  w.HTMLDialogElement.prototype.showModal = function () {
-    this.open = true;
-  };
+  w.HTMLDialogElement.prototype.show = w.HTMLDialogElement.prototype.showModal =
+    function () {
+      this.open = true;
+    };
   w.HTMLDialogElement.prototype.close = function (value) {
     this.returnValue = value;
     this.open = false;
@@ -929,7 +930,7 @@ test("Category popup adds children, renames in place and moves without renaming"
     assert.equal(item.parentElement.open, open);
     assert.deepEqual(
       [...d.querySelectorAll("dialog button")].map((b) => b.value),
-      ["Add subcategory", "Rename", "Move", "Delete", "cancel"],
+      ["New recipe", "Add subcategory", "Rename", "Move", "Delete", "cancel"],
     );
     d.querySelector("dialog").close(action);
     await waitFor(() => d.getElementById(field));
@@ -947,10 +948,14 @@ test("Landing folder actions respect manager scope and preserve deletion prompts
   const { w, d, requests } = await treeFixture(t);
   await w.api.library(false, true);
   const folder = () => d.querySelector('details[data-path="Fruit"] summary');
-  assert.equal(
-    d.querySelector('details[data-path=""] summary').oncontextmenu,
-    null,
+  d.querySelector('details[data-path=""] summary').dispatchEvent(
+    new w.MouseEvent("contextmenu"),
   );
+  assert.deepEqual(
+    [...d.querySelectorAll("dialog button")].map((b) => b.value),
+    ["New recipe", "cancel"],
+  );
+  d.querySelector("dialog").close("cancel");
   folder().dispatchEvent(
     new w.KeyboardEvent("keydown", { key: "F10", shiftKey: true }),
   );
@@ -961,6 +966,7 @@ test("Landing folder actions respect manager scope and preserve deletion prompts
   d.querySelector("dialog").close("cancel");
   assert.equal(requests.length, 0);
   w.fixture.manager = false;
+  w.fixture.staff = false;
   await w.api.library(false, true);
   assert.equal(folder().oncontextmenu, null);
 });
@@ -978,4 +984,52 @@ test("Long pressing a category leaves it closed and suppresses release taps", as
   );
   assert.equal(item.parentElement.open, false);
   assert.equal(requests.length, 0);
+});
+
+test("New recipe from a nested category preselects only the chosen folder in either tree", async (t) => {
+  for (const manage of [true, false]) {
+    const { d, w, requests } = await treeFixture(t);
+    if (!manage) {
+      w.fixture.manager = false;
+      await w.api.library(false, true);
+    }
+    const item = d.querySelector('details[data-path="Fruit/Pears"] summary');
+    item.dispatchEvent(
+      new w.MouseEvent("contextmenu", { clientX: 120, clientY: 100 }),
+    );
+    const menu = d.querySelector(".treeContext");
+    assert.equal(menu.style.left, "123px");
+    assert.equal(menu.style.top, "100px");
+    if (!manage)
+      assert.deepEqual(
+        [...menu.querySelectorAll("button")].map((b) => b.value),
+        ["New recipe", "cancel"],
+      );
+    menu.close("New recipe");
+    await waitFor(() => d.querySelector("#placements"));
+    assert.equal(w.api.documentData().category, "Fruit/Pears");
+    assert.equal(w.location.pathname, "/recipes/new/");
+    assert.equal(d.querySelectorAll("#placements :checked").length, 1);
+    assert.equal(requests.length, 0);
+    d.querySelector("#placements :checked").click();
+    assert.equal(w.api.documentData().category, "");
+  }
+});
+test("Recipe menu fits the viewport and dismisses on outside press or Escape", async (t) => {
+  const { w, d, button } = await treeFixture(t);
+  button.dispatchEvent(
+    new w.MouseEvent("contextmenu", {
+      clientX: w.innerWidth,
+      clientY: w.innerHeight,
+    }),
+  );
+  const menu = d.querySelector(".treeContext");
+  assert.ok(parseInt(menu.style.left) < w.innerWidth);
+  menu.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown" }));
+  assert.equal(d.activeElement.value, "Edit");
+  menu.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.equal(d.querySelector("dialog"), null);
+  button.dispatchEvent(new w.MouseEvent("contextmenu"));
+  d.body.dispatchEvent(new w.Event("pointerdown"));
+  assert.equal(d.querySelector("dialog"), null);
 });
