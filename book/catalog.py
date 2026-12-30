@@ -87,6 +87,44 @@ def update(row, kind, names, user):
     row.save(update_fields=["data", "version"])
 
 
+def relocate(old, target, entries, shared):
+    parent, _, label = target.rpartition("/")
+    if (
+        not old
+        or old not in entries
+        or (parent and parent not in entries)
+        or inside(parent, old)
+        or target.startswith("/")
+        or not label
+        or label.strip() != label
+        or not label.isprintable()
+        or len(label) > 80
+        or label.casefold() in ("uncategorized", "ohne kategorie")
+    ):
+        return HttpResponse(
+            "Choose a valid name and a parent outside this category.", status=400
+        )
+    if target == old:
+        return HttpResponse("Choose a different name or parent.", status=400)
+    branch = [path for path in entries if inside(path, old)]
+    if any(
+        len(target + path[len(old) :]) > 450
+        or (target + path[len(old) :]).count("/") >= 12
+        for path in branch
+    ):
+        return HttpResponse(
+            "This would exceed the folder depth or path limit.", status=400
+        )
+    all_paths = catalog(Recipe.objects.all(), True)["categories"]
+    if any(path.casefold() == target.casefold() and path != old for path in all_paths):
+        return HttpResponse("A category with this name already exists.", status=409)
+    changed = list(shared.filter(name=old) | shared.filter(name__startswith=old + "/"))
+    for entry in changed:
+        entry.name = target + entry.name[len(old) :]
+        entry.save(update_fields=["name"])
+    return None
+
+
 def edit_catalog(request, rows):
     lock_catalog()
     post = request.POST
@@ -133,10 +171,10 @@ def edit_catalog(request, rows):
             return bad
         if existing and existing != old:
             name = existing
-    elif op not in ("remove", "assign", "detach"):
+    elif op not in ("remove", "assign", "detach", "move", "title"):
         return bad
     if (tag and op not in ("rename", "remove")) or (
-        op != "detach" and old not in entries
+        op not in ("detach", "title") and old not in entries
     ):
         return bad
     try:
@@ -160,6 +198,19 @@ def edit_catalog(request, rows):
         return bad
     if len(choices) != len(selected) or (op in ("assign", "detach") and not selected):
         return bad
+    if op == "title":
+        if len(selected) != 1 or not name or not name.isprintable() or len(name) > 300:
+            return bad
+        pk, item = next(iter(selected.items()))
+        row = (
+            rows.select_for_update()
+            .filter(pk=pk, draft=False, version=item["version"])
+            .first()
+        )
+        if not row:
+            return conflict
+        update(row, "title", [name], request.user)
+        return ok
     visible = set(rows.values_list("pk", flat=True))
     affected = []
     for row in Recipe.objects.select_for_update().order_by("pk"):
@@ -179,9 +230,15 @@ def edit_catalog(request, rows):
         if row.pk not in visible:
             return conflict
         affected.append(row)
-    expected = {row.pk: row.version for row in affected if tag or not row.draft}
+    expected = {
+        row.pk: row.version for row in affected if tag or op == "move" or not row.draft
+    }
     if expected != {key: item["version"] for key, item in selected.items()}:
         return conflict
+    if op == "move":
+        error = relocate(old, name, entries, shared)
+        if error is not None:
+            return error
     # Keep an in-sync working copy publishable after the same metadata edit.
     previous = {row.pk: row.version for row in affected if not row.draft}
     for row in affected:
@@ -192,6 +249,10 @@ def edit_catalog(request, rows):
                 if v.casefold() == old.casefold()
                 else v
                 for v in names
+            ]
+        elif op == "move":
+            names = [
+                name + path[len(old) :] if inside(path, old) else path for path in names
             ]
         elif op == "assign":
             names.append(old)

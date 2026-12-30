@@ -195,3 +195,7 @@ Open the logo to browse folders. Expand a category and double-click a recipe, ta
 Enter tags separated by commas. Use the arrow keys and Enter to accept a suggestion or Escape to dismiss it. Management → Dictionaries → Tags previews the affected recipes and drafts before a rename, merge or removal. Rename to another existing tag to merge.
 
 In Management → Categories, select a parent to create a subcategory. Select recipes within a folder using checkboxes, Ctrl/Command or Shift. Drag onto another folder or use Add to category to keep both placements. Deleting a folder includes its descendants. Decide separately for each recipe whether to remove its placement or delete it everywhere. Apply to all remaining repeats the current choice. Cancel discards the entire batch. Recipes without other placements appear in the permanent Uncategorized folder. Working drafts must be resolved before deleting a recipe permanently.
+
+Drag a category heading onto another folder in Management → Categories to move its entire branch. Drop it on **Move to top level** to make it a root category. **Rename or move** also lets you choose a parent with a keyboard or touchscreen. Recipes retain their placements outside that branch.
+
+In either folder tree, right-click a recipe, long-press it or focus it and press Shift+F10. Visitors can open it, maintainers can also edit it, and managers can rename or delete it. Renaming changes the title everywhere. Delete opens the usual placement and permanent deletion choices.
