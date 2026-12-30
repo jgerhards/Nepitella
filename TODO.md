@@ -2,6 +2,8 @@
 
 ## Priority issues
 
+- [ ] [#47 Redesign category selection in the recipe editor](https://github.com/jgerhards/Nepitella/issues/47). Near-term priority. Make choosing multiple nested paths easier on desktop and mobile.
+
 - [ ] [#27 Local translation service for recipes and selected dictionary terms](https://github.com/jgerhards/Nepitella/issues/27). Preserve original content, review translations by language and release model memory when idle.
 - [ ] [#20 Support variations, shared steps and simultaneous cooking](https://github.com/jgerhards/Nepitella/issues/20)
 - [ ] [#21 Preserve recipe content when switching templates](https://github.com/jgerhards/Nepitella/issues/21)

@@ -169,8 +169,23 @@ label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:c
 #versionActions{display:contents}
 #templateEditor>button{margin-top:14px}
 
-@media(min-width:761px){main:has(>.cookbook){width:min(1380px,96%)}}
-.cookbook{display:grid;grid-template-columns:clamp(16rem,31%,26rem) minmax(0,1fr);gap:1rem;align-items:start}
+main:has(>.cookbook){width:100%;margin:0 auto}
+.cookbook>div{min-width:0;padding:20px clamp(12px,3vw,54px) 32px 0;max-width:1180px;width:100%;justify-self:center}
+.cookbook #folders{margin:0;border-radius:0 0 16px 0;border-left:0;border-top:0;position:sticky;top:0;max-height:100dvh}
+.cookbook .treeRecipe[aria-current=page]:not(:hover){background:var(--soft);font-weight:600}
+.sortRow{justify-content:space-between;margin-bottom:.6rem}
+.sortRow label{min-width:0}
+.treeToggle{display:none}
+@media(min-width:761px) and (max-width:1080px){.cookbook #layout.split{grid-template-columns:1fr}}
+@media(max-width:760px){
+.cookbook>div{padding:0 3.5% 24px}
+.cookbook #folders{position:static;border-radius:0;padding:10px 3.5%}
+.browseTree .treeToggle{display:block;width:100%;text-align:left;min-height:44px}
+.treeToggle::before{content:"▸  "}
+.showFolders .treeToggle::before{content:"▾  "}
+.browseTree #folders>h2,.browseTree #folders:not(.showFolders)>details{display:none}
+}
+.cookbook{display:grid;grid-template-columns:clamp(16rem,29%,25rem) minmax(0,1fr);gap:1rem;align-items:start}
 #folders{max-height:75vh;overflow:auto;overflow-wrap:anywhere}
 #folders details{padding:0 0 0 .65rem;margin:0;border:0;border-left:1px solid var(--line);border-radius:0}
 #folders summary{cursor:pointer;padding:.65rem .3rem;color:var(--leaf);font-weight:600;min-height:44px}

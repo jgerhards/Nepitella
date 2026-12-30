@@ -49,6 +49,11 @@ Category moves and renames share the catalog move operation. Validate the destin
 
 ## Copy and publication semantics
 
-Copying opens a detached editor snapshot with no target ID or parent. Never place recipe data in history state. On first save the server verifies the source visibility and version, reuses the immutable photo reference and allows the source template version even if retired. A replacement upload overrides the inherited photo. Future media cleanup must check every remaining reference. Revisions and running timers are independent.
+Copying from the reader or tree opens a detached editor snapshot with no target ID or parent. Never place recipe data in history state. On first save the server verifies the source visibility and version, reuses the immutable photo reference and allows the source template version even if retired. A replacement upload overrides the inherited photo. Future media cleanup must check every remaining reference. Revisions and running timers are independent.
 
 Recipe.title_key is nullable for drafts. For published names the unique database key is a digest of the NFC-normalized, case-folded title with whitespace collapsed. Publication and tree renames check under the catalog lock and return the same conflict for visible and hidden titles. The key is for indexing, not confidentiality. Recipe.save updates the key and edited timestamp for content writes, including catalog edits. Avoid bulk updates of data or publication state. Migration 0008 uses the newest revision timestamp where available and leaves unknown dates null.
+
+
+Search sorts filtered results within each type before rendering. The order lives in the same browser history entry as the filters. Missing timestamps sort last, with IDs breaking ties. Migration 0009 leaves pre-existing template dates unknown. New versions carry the original creation timestamp and receive their own edit timestamp.
+
+Only the management tree binds drag handlers. An assignment can include a source path for a move. The server validates every selected version and source membership before replacing that path and adding the destination in one transaction. Other memberships survive. No source path means an additive assignment.

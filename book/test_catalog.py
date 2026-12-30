@@ -328,3 +328,59 @@ class CatalogTests(TestCase):
             Recipe.objects.filter(pk=duplicate.pk).update(draft=False)
             with self.assertRaisesRegex(RuntimeError, "duplicate"):
                 populate(apps, editor)
+
+    def test_move_assignment_is_atomic_and_preserves_other_paths(self):
+        for name in ["Fruit", "Fruit/Pears", "New", "Quick"]:
+            CatalogEntry.objects.create(kind="category", name=name)
+        other = Recipe.objects.create(
+            owner=self.user, draft=False, data={"category": "Quick"}
+        )
+        choices = json.dumps(
+            [{"id": r.pk, "version": 0, "choice": "keep"} for r in (self.recipe, other)]
+        )
+        self.assertEqual(
+            self.api(
+                kind="category",
+                op="assign",
+                old="New",
+                source="Fruit/Pears",
+                choices=choices,
+            ).status_code,
+            409,
+        )
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.version, 0)
+        self.assertEqual(self.change("assign", "New", source="New").status_code, 400)
+        self.assertEqual(
+            self.change("assign", "New", source="Fruit/Pears").status_code, 200
+        )
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.data["category"], "Quick\nNew")
+        self.assertEqual(self.recipe.revision_set.count(), 1)
+        self.assertEqual(self.change("assign", "Quick", source="New").status_code, 200)
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.data["category"], "Quick")
+        self.pref.manager = False
+        self.pref.save()
+        self.assertEqual(self.change("assign", "New", source="Quick").status_code, 403)
+
+    def test_template_dates_across_versions(self):
+        fields = json.dumps(
+            [
+                {"type": "ingredients", "name": "Food", "description": ""},
+                {
+                    "type": "instructions",
+                    "name": "Steps",
+                    "order": 1,
+                    "description": "",
+                },
+            ]
+        )
+        first = Format.objects.get(
+            pk=self.api("format", name="A", fields=fields).json()["id"]
+        )
+        second = Format.objects.get(
+            pk=self.api("format", name="B", fields=fields, id=first.pk).json()["id"]
+        )
+        self.assertEqual(first.created, second.created)
+        self.assertGreater(second.edited, first.edited)
