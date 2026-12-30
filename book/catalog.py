@@ -7,7 +7,20 @@ import jsonpatch
 from django.db import connection, transaction
 from django.http import HttpResponse, JsonResponse
 
-from .models import CatalogEntry, Recipe, Revision
+from .models import CatalogEntry, Recipe, Revision, recipe_key
+
+
+def title_taken(title, row):
+    # Both callers hold the catalog write lock, including across private recipes.
+    return (
+        Recipe.objects.filter(title_key=recipe_key(title)).exclude(pk=row.pk).exists()
+    )
+
+
+def duplicate_title():
+    return HttpResponse(
+        "This recipe name is unavailable. Choose another name.", status=409
+    )
 
 
 def lock_catalog():
@@ -209,6 +222,8 @@ def edit_catalog(request, rows):
         )
         if not row:
             return conflict
+        if title_taken(name, row):
+            return duplicate_title()
         update(row, "title", [name], request.user)
         return ok
     visible = set(rows.values_list("pk", flat=True))

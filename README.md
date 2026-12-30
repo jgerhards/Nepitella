@@ -201,3 +201,11 @@ Drag a category heading onto another folder in Management → Categories to move
 In either folder tree, right-click a recipe, long-press it or focus it and press Shift+F10. Visitors can open it, maintainers can also edit it, and managers can rename or delete it. Renaming changes the title everywhere. Delete opens the usual placement and permanent deletion choices.
 
 Managers can also right-click, long-press or press Shift+F10 on a category heading in either tree. Choose **Add subcategory**, **Rename**, **Move** or **Delete**. Uncategorized is permanent. Maintainers can choose **New recipe** from the menu on any category to preselect that folder. Starting from Uncategorized leaves all categories unchecked. Right-click or long-press opens the compact menu beside the item. Use arrow keys to navigate, then Enter to select or Escape to dismiss.
+
+## Copying and naming recipes
+
+Maintainers can choose **Copy recipe** from the recipe's tree menu or the editor toolbar. The new editor starts with an empty title and the same fields, categories, template, photos and privacy setting. The editor carries over current changes without saving them back to the original. Give the copy a new title and save it independently. Opening the copy alone creates no database entry.
+
+Published titles must be unique across the cookbook, including private recipes. Case differences and extra whitespace do not distinguish titles. Drafts may be untitled or reuse a name until publication. Search cards show the last edit in your local time when available. Older entries without revision history retain their creation date.
+
+Before upgrading to migration 0008, resolve any conflicting published titles using the current editor. The migration stops on duplicates and leaves the names unchanged.
