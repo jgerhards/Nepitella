@@ -95,6 +95,8 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 ## Finding content
 
 Bookmark a screen such as `/preferences/`, `/management/accounts/` or `/recipes/12/` to open it again. Reload restores the current screen. Search filters, portions and cooking position stay in the tab’s history entry and are omitted from copied links. Save edits before refreshing. Access still depends on the signed-in account.
+Use **Sort by** in any search to order each result group by name, date added or last edit, in either direction. Unknown dates appear last. The category tree sits at the left edge on the landing page, recipe list and recipe reader. On small screens, tap Categories above the recipe or list to expand it.
+
 Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type, title and description. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
 
 Recipes and Templates each offer View all, Search and Create new for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. In Preferences, choose Botanical or Alpine Blue under Color scheme. Appearance independently selects Light, Dark or Automatic. Automatic follows the system as it changes. Both choices apply immediately in this browser, including on the sign-in page. New browsers start with Botanical and Automatic.
@@ -194,7 +196,7 @@ Open the logo to browse folders. Expand a category and double-click a recipe, ta
 
 Enter tags separated by commas. Use the arrow keys and Enter to accept a suggestion or Escape to dismiss it. Management → Dictionaries → Tags previews the affected recipes and drafts before a rename, merge or removal. Rename to another existing tag to merge.
 
-In Management → Categories, select a parent to create a subcategory. Select recipes within a folder using checkboxes, Ctrl/Command or Shift. Drag onto another folder or use Add to category to keep both placements. Deleting a folder includes its descendants. Decide separately for each recipe whether to remove its placement or delete it everywhere. Apply to all remaining repeats the current choice. Cancel discards the entire batch. Recipes without other placements appear in the permanent Uncategorized folder. Working drafts must be resolved before deleting a recipe permanently.
+In Management → Categories, select a parent to create a subcategory. Select recipes within a folder using checkboxes, Ctrl/Command or Shift. Drop recipes on another folder and choose **Move** to replace only the starting placement or **Add to category** to keep both. Uncategorized is automatic, so only Add is offered there. The toolbar also adds placements directly. Deleting a folder includes its descendants. Decide separately for each recipe whether to remove its placement or delete it everywhere. Apply to all remaining repeats the current choice. Cancel discards the entire batch. Recipes without other placements appear in the permanent Uncategorized folder. Working drafts must be resolved before deleting a recipe permanently.
 
 Drag a category heading onto another folder in Management → Categories to move its entire branch. Drop it on **Move to top level** to make it a root category. **Rename or move** also lets you choose a parent with a keyboard or touchscreen. Recipes retain their placements outside that branch.
 
@@ -204,7 +206,7 @@ Managers can also right-click, long-press or press Shift+F10 on a category headi
 
 ## Copying and naming recipes
 
-Maintainers can choose **Copy recipe** from the recipe's tree menu or the editor toolbar. The new editor starts with an empty title and the same fields, categories, template, photos and privacy setting. The editor carries over current changes without saving them back to the original. Give the copy a new title and save it independently. Opening the copy alone creates no database entry.
+Maintainers can choose **Copy recipe** from the recipe's tree menu or while viewing a recipe. The new editor starts with an empty title and the same fields, categories, template, photos and privacy setting. Give the copy a new title and save it independently. Opening the copy alone creates no database entry.
 
 Published titles must be unique across the cookbook, including private recipes. Case differences and extra whitespace do not distinguish titles. Drafts may be untitled or reuse a name until publication. Search cards show the last edit in your local time when available. Older entries without revision history retain their creation date.
 

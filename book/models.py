@@ -3,6 +3,7 @@ import unicodedata
 
 from django.contrib.auth.models import User
 from django.db import models
+from django.utils import timezone
 
 
 class Preferences(models.Model):
@@ -18,6 +19,8 @@ class Preferences(models.Model):
 
 
 class Format(models.Model):
+    created = models.DateTimeField(default=timezone.now, null=True, editable=False)
+    edited = models.DateTimeField(default=timezone.now, null=True, editable=False)
     description = models.TextField(blank=True)
     name = models.CharField(max_length=100)
     fields = models.TextField()

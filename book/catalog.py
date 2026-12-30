@@ -226,6 +226,11 @@ def edit_catalog(request, rows):
             return duplicate_title()
         update(row, "title", [name], request.user)
         return ok
+    source = post.get("source")
+    if source is not None and (
+        op != "assign" or not source or source == old or source not in entries
+    ):
+        return bad
     visible = set(rows.values_list("pk", flat=True))
     affected = []
     for row in Recipe.objects.select_for_update().order_by("pk"):
@@ -233,8 +238,10 @@ def edit_catalog(request, rows):
         if op in ("assign", "detach"):
             if row.pk not in selected:
                 continue
-            if row.draft or (
-                op == "detach" and not (old in names or (not old and not names))
+            if (
+                row.draft
+                or (source is not None and source not in names)
+                or (op == "detach" and not (old in names or (not old and not names)))
             ):
                 return conflict
         elif tag:
@@ -270,6 +277,8 @@ def edit_catalog(request, rows):
                 name + path[len(old) :] if inside(path, old) else path for path in names
             ]
         elif op == "assign":
+            if source is not None:
+                names = [path for path in names if path != source]
             names.append(old)
         elif selected.get(row.pk, {}).get("choice") == "delete":
             # Never cascade through an unseen working copy.

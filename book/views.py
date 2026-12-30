@@ -555,6 +555,7 @@ def api(r):
             )
         saved = Format.objects.create(
             name=name,
+            **({"created": old.created} if previous else {}),
             fields=json.dumps(fields),
             description=r.POST.get("description", "").strip(),
         )

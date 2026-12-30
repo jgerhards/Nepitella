@@ -1,5 +1,9 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Date added · newest first": "Hinzugefügt · neueste zuerst",
+  "Date added · oldest first": "Hinzugefügt · älteste zuerst",
+  "Last edited · newest first": "Bearbeitet · neueste zuerst",
+  "Last edited · oldest first": "Bearbeitet · älteste zuerst",
   "Last edited": "Zuletzt bearbeitet",
   "Copy recipe": "Rezept kopieren",
   "This recipe name is unavailable. Choose another name.":

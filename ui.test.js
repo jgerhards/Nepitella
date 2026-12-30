@@ -819,6 +819,10 @@ test("Control selection and dragging add placements without dropping the origina
   d.querySelector('details[data-path="Quick"]').dispatchEvent(
     new w.Event("drop"),
   );
+  assert.equal(posts.length, 0);
+  d.querySelector("dialog").close("add");
+  await waitFor(() => posts.length);
+  assert.equal(posts[0].source, undefined);
   assert.equal(posts[0].op, "assign");
   assert.equal(posts[0].old, "Quick");
   assert.deepEqual(
@@ -1080,19 +1084,15 @@ test("Copy from tree opens a separate untitled recipe with the same content and 
   assert.equal(payload.copyVersion, 3);
   assert.equal(original.data.title, "Pear");
 });
-test("Editor copy carries unsaved changes without saving the original", async (t) => {
-  const { w, d, requests } = await treeFixture(t);
-  await w.api.edit(7);
-  d.querySelector("#description").value = "Fresh";
-  d.querySelector("#description").dispatchEvent(
-    new w.Event("input", { bubbles: true }),
-  );
-  await w.api.copyRecipe();
+test("Copy is available in the reader but not the editor", async (t) => {
+  const { w, d } = await treeFixture(t);
+  await w.api.read(7);
+  assert.ok(d.querySelector('button[onclick="copyRecipe(current)"]'));
+  assert.ok(d.querySelector("#folders .treeRecipe[aria-current]"));
+  await w.api.copyRecipe(w.fixture.rows[0]);
   assert.equal(d.querySelector("#title").value, "");
-  assert.equal(w.api.documentData().description, "Fresh");
-  assert.equal(w.fixture.rows[0].data.description, undefined);
-  assert.equal(requests.length, 0);
-  assert.equal(d.querySelector("#undoRecipe").disabled, true);
+  assert.equal(d.querySelector('button[onclick*="copyRecipe"]'), null);
+  assert.equal(d.querySelector("#folders"), null);
 });
 test("Search displays a localized edit timestamp only when known", async (t) => {
   const { w, d } = await treeFixture(t);
@@ -1104,4 +1104,98 @@ test("Search displays a localized edit timestamp only when known", async (t) => 
   w.fixture.rows[0].edited = null;
   d.querySelector("#app").oninput();
   assert.equal(d.querySelector(".editStamp"), null);
+});
+test("Sort by name, creation and last edit in each direction across search paths", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  const format = w.fixture.formats[0];
+  const dates = ["2026-01-01", "2026-02-01", "2026-03-01"];
+  const rows = ["Pear", "Apple", "Berry"].map((title, i) => ({
+    id: i + 1,
+    date: dates[i],
+    edited: [dates[1], dates[0], null][i],
+    data: { title, tags: "test" },
+  }));
+  const orders = {
+    "date-desc": "Berry,Apple,Pear",
+    "date-asc": "Pear,Apple,Berry",
+    "title-asc": "Apple,Berry,Pear",
+    "title-desc": "Pear,Berry,Apple",
+    "edited-asc": "Apple,Pear,Berry",
+    "edited-desc": "Pear,Apple,Berry",
+  };
+  for (const [draft, mode] of [
+    [false, "browse"],
+    [false, "search"],
+    [false, "all"],
+    [true, "search"],
+    [false, "templates"],
+  ]) {
+    w.fixture.rows = rows.map((r) => ({ ...r, draft }));
+    w.fixture.formats =
+      mode === "templates"
+        ? rows.map((r) => ({
+            ...format,
+            id: r.id,
+            name: r.data.title,
+            created: r.date,
+            edited: r.edited,
+          }))
+        : [];
+    await w.api.library(draft, false, mode);
+    for (const [order, expected] of Object.entries(orders)) {
+      const select = d.querySelector("#resultSort");
+      select.value = order;
+      select.dispatchEvent(new w.Event("input", { bubbles: true }));
+      assert.equal(
+        [...d.querySelectorAll("#cards .grid h2")]
+          .map((x) => x.textContent)
+          .join(","),
+        expected,
+        mode + " " + order,
+      );
+    }
+    assert.equal(w.history.state.filters.resultSort, "edited-desc");
+    assert.deepEqual(
+      w.fixture.rows.map((r) => r.id),
+      [1, 2, 3],
+    );
+  }
+});
+test("Recipe drops ask for a decision, cancellation sends nothing, moving includes source", async (t) => {
+  const { w, d, requests } = await treeFixture(t);
+  const drop = () => {
+    d.querySelector(".treeRecipe").ondragstart({
+      dataTransfer: { setData() {} },
+    });
+    d.querySelector('details[data-path="Food"]').dispatchEvent(
+      new w.Event("drop"),
+    );
+  };
+  drop();
+  d.querySelector("dialog").close("cancel");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(requests.length, 0);
+  drop();
+  d.querySelector("dialog").close("move");
+  await waitFor(() => requests.length);
+  assert.equal(requests[0].source, "Fruit/Pears");
+  assert.equal(requests[0].old, "Food");
+  assert.equal(requests[0].op, "assign");
+});
+test("Recipe list tree keeps filters and opens recipes without enabling drag", async (t) => {
+  const { w, d } = await treeFixture(t);
+  await w.api.library();
+  const button = d.querySelector("#folders .treeRecipe");
+  assert.equal(button.draggable, false);
+  d.querySelector("#query").value = "No match";
+  d.querySelector("#app").oninput();
+  assert.equal(d.querySelector("#cards article"), null);
+  button.ondblclick();
+  await waitFor(() => d.querySelector("#portions"));
+  assert.equal(w.location.pathname, "/recipes/7/");
+  assert.ok(d.querySelector("#folders"));
+  w.history.back();
+  await waitFor(() => d.querySelector("#query"));
+  assert.equal(d.querySelector("#query").value, "No match");
 });

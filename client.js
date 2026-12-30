@@ -956,8 +956,26 @@ async function library(
     (drafts && state.staff
       ? check("mine", translate("Only my drafts"), false)
       : "") +
-    "<p role=status id=resultCount></p><div id=cards></div>";
+    '<div class="row sortRow"><p role=status id=resultCount></p><label>' +
+    translate("Sort by") +
+    " <select id=resultSort>" +
+    [
+      ["date-desc", "Date added · newest first"],
+      ["date-asc", "Date added · oldest first"],
+      ["title-asc", "Alphabetical (A–Z)"],
+      ["title-desc", "Alphabetical (Z–A)"],
+      ["edited-desc", "Last edited · newest first"],
+      ["edited-asc", "Last edited · oldest first"],
+    ]
+      .map(
+        ([value, label]) =>
+          '<option value="' + value + '">' + translate(label) + "</option>",
+      )
+      .join("") +
+    "</select></label></div><div id=cards></div>";
+  if (!global && !onlyTemplates && !drafts) withTree();
   const fields = [
+    "resultSort",
     "title",
     "description",
     "category",
@@ -991,6 +1009,27 @@ async function library(
   };
   search();
   if (mode === "search" || mode === "templateSearch") query.focus();
+}
+function sortResults(rows) {
+  const [key, direction] = val("resultSort").split("-");
+  const sign = direction === "asc" ? 1 : -1;
+  const collator = new Intl.Collator(state.language || "en", {
+    numeric: true,
+    sensitivity: "base",
+  });
+  const rank = (row) =>
+    key === "title"
+      ? row.data?.title || row.name || ""
+      : Date.parse(key === "date" ? row.date || row.created : row.edited);
+  const sorted = rows.map((row) => ({ row, value: rank(row) }));
+  sorted.sort((a, b) => {
+    const missing = (x) => x === "" || Number.isNaN(x);
+    if (missing(a.value) !== missing(b.value)) return missing(a.value) ? 1 : -1;
+    const order =
+      key === "title" ? collator.compare(a.value, b.value) : a.value - b.value;
+    return sign * (order || a.row.id - b.row.id);
+  });
+  return sorted.map((x) => x.row);
 }
 let results = [];
 function search() {
@@ -1057,6 +1096,7 @@ function search() {
       includes(Object.values(x.data).join(" "), query)
     );
   });
+  results = sortResults(results);
   const group = (label, content) =>
     content
       ? (global ? "<h2>" + translate(label) + "</h2>" : "") +
@@ -1071,7 +1111,7 @@ function search() {
       group("Drafts", cards(results.filter((x) => x.draft))) +
       group(
         "Templates",
-        formats
+        sortResults(formats)
           .map(
             (f) =>
               "<section><h2>" +
@@ -3008,29 +3048,16 @@ async function finishExit(keep) {
   await library(keep);
 }
 async function copyRecipe(row) {
-  if (!state.staff) return;
-  if (saving || uploads) {
-    showError(translate("Please wait for saving or uploading to finish."));
-    return;
-  }
-  const fromEditor = !row;
-  const source = row || current;
-  const copy = {
-    data: { ...(fromEditor ? documentData() : source.data), title: "" },
-    private: fromEditor ? el("private").checked : source.private,
-    form: fromEditor ? Number(val("form")) || null : source.form,
-    copyFrom: source.id || source.copyFrom,
-    copyVersion: source.id ? source.version : source.copyVersion,
-  };
-  const cover = fromEditor ? currentCover : null;
-  // Unsaved fields transfer to the new editor. Never write to the source on copy.
-  if (fromEditor) {
-    clearTimeout(autosave);
-    dirty = false;
-  }
-  await edit(undefined, "", copy, cover);
+  if (!state.staff || !row) return;
+  await edit(undefined, "", {
+    data: { ...row.data, title: "" },
+    private: row.private,
+    form: row.form,
+    copyFrom: row.id,
+    copyVersion: row.version,
+  });
 }
-async function edit(id, folder = "", copy = null, cover = null) {
+async function edit(id, folder = "", copy = null) {
   if (!(await navigate("edit", id, folder))) return;
   if (!id && !copy && !state.formats.some((f) => f.current)) {
     app.innerHTML =
@@ -3043,7 +3070,6 @@ async function edit(id, folder = "", copy = null, cover = null) {
     return;
   }
   editing = true;
-  currentCover = cover;
   current = copy ||
     find(id) || {
       data:
@@ -3120,7 +3146,6 @@ async function edit(id, folder = "", copy = null, cover = null) {
     btn(translate("Check"), "validate()") +
     btn(translate("Save draft"), "save(false)") +
     btn(translate("Publish"), "save(true)", true) +
-    btn(translate("Copy recipe"), "copyRecipe()") +
     btn(translate("Export"), "download(documentData())") +
     btn(translate("Exit editor"), "exitEditor()") +
     '</div><dialog id="exitDialog" aria-labelledby="exitTitle"><h2 id="exitTitle">' +
@@ -3730,6 +3755,7 @@ async function read(id) {
     "<div class=row>" +
     (state.staff
       ? btn(translate("Edit"), "edit(" + id + ")") +
+        btn(translate("Copy recipe"), "copyRecipe(current)") +
         btn(translate("History"), "historyList()")
       : "") +
     btn(translate("Layout"), "toggleLayout()") +
@@ -3775,6 +3801,7 @@ async function read(id) {
       )
       .join("") +
     "</section></div><div id=guided hidden></div>";
+  withTree(id);
   if (page.portions) el("portions").value = page.portions;
   el("options").oninput = () => {
     page.portions = val("portions");
@@ -4359,23 +4386,33 @@ function setupTags() {
     highlight();
   };
 }
-async function catalogChange(op, old, name, choices = [], kind = "category") {
+async function catalogChange(
+  op,
+  old,
+  name,
+  choices = [],
+  kind = "category",
+  source,
+) {
   const view = page;
   await post("catalog", {
     op,
     old,
     name,
     kind,
+    ...(source ? { source } : {}),
     choices: JSON.stringify(choices),
   });
   const loaded = await post("load");
   if (view !== page) return;
   state = loaded;
-  if (op === "move") {
+  if (op === "move" || op === "assign") {
     const expanded = (page.expanded || []).map((path) =>
-      inFolder(path, old) ? name + path.slice(old.length) : path,
+      op === "move" && inFolder(path, old)
+        ? name + path.slice(old.length)
+        : path,
     );
-    const parts = name.split("/");
+    const parts = (op === "move" ? name : old).split("/");
     page.expanded = [
       ...new Set([
         ...expanded,
@@ -4388,8 +4425,13 @@ async function catalogChange(op, old, name, choices = [], kind = "category") {
     page.expanded = [...new Set([...(page.expanded || []), old])];
     replacePage();
   }
+  if (view.name === "read") {
+    if (!find(view.args[0])) return library();
+    return redraw(() => read(view.args[0]));
+  }
   if (view.name === "library") {
     drawTree(false);
+    if (el("resultCount")) return search();
     el("cards").innerHTML = cards(
       state.rows.filter((x) => !x.draft).slice(0, 6),
     );
@@ -4547,16 +4589,46 @@ async function categories() {
     catalogChange("add", val("parentFolder"), val("newFolder"));
   drawTree(true);
 }
+function withTree(id) {
+  const content = document.createElement("div");
+  content.append(...app.childNodes);
+  app.innerHTML =
+    '<div class="cookbook browseTree"><section id=folders></section></div>';
+  app.firstChild.append(content);
+  if (id && !page.expanded) {
+    const paths = lines(find(id).data.category).map((v) => v.trim());
+    page.expanded = paths.length
+      ? (state.categories || []).filter((p) =>
+          paths.some((x) => inFolder(x, p)),
+        )
+      : [""];
+  }
+  drawTree(false);
+}
 function drawTree(manage) {
   const root = el("folders"),
     paths = state.categories || [],
     recipes = state.rows.filter((x) => !x.draft);
   const folders = new Map(),
     selection = new Set();
-  let moving = null,
+  let draggingRecipe = false,
+    moving = null,
     source = null,
     anchor = null;
   root.innerHTML = "<h2>" + translate("Categories") + "</h2>";
+  if (root.closest(".browseTree")) {
+    const toggle = document.createElement("button");
+    toggle.className = "treeToggle";
+    toggle.textContent = translate("Categories");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.onclick = () =>
+      toggle.setAttribute(
+        "aria-expanded",
+        String(root.classList.toggle("showFolders")),
+      );
+    root.classList.remove("showFolders");
+    root.prepend(toggle);
+  }
   const toolbar = document.createElement("div");
   if (manage) {
     toolbar.className = "row treeTools";
@@ -4609,6 +4681,7 @@ function drawTree(manage) {
     buttons[1].disabled = !selection.size;
   }
   function stopMoving() {
+    draggingRecipe = false;
     moving = null;
     el("topDrop").hidden = true;
     root
@@ -4619,6 +4692,33 @@ function drawTree(manage) {
     const from = moving;
     stopMoving();
     return moveFolder(from, path, from.split("/").pop());
+  }
+  async function dropRecipes(path) {
+    if (!draggingRecipe) return;
+    stopMoving();
+    if (source === path || !selection.size) return;
+    const rows = [...selection].map((row) => decision(row));
+    const from = source;
+    const { action } = await treeDialog(
+      translate("Recipes") + " · " + rows.length,
+      "<p>" +
+        esc(from || translate("Uncategorized")) +
+        " → " +
+        esc(path) +
+        "</p><button value=add>" +
+        translate("Add to category") +
+        "</button>" +
+        (from ? "<button value=move>" + translate("Move") + "</button>" : ""),
+    );
+    if (action === "add" || action === "move")
+      await catalogChange(
+        "assign",
+        path,
+        "",
+        rows,
+        "category",
+        action === "move" ? from : undefined,
+      );
   }
   function assign(path) {
     if (path && selection.size)
@@ -4698,7 +4798,8 @@ function drawTree(manage) {
           }
           return;
         }
-        if (selection.size) {
+        if (draggingRecipe) {
+          summary.classList.add("dropHere");
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
         }
@@ -4707,7 +4808,7 @@ function drawTree(manage) {
         e.stopPropagation();
         e.preventDefault();
         if (moving) return dropFolder(path);
-        assign(path);
+        return dropRecipes(path);
       };
       const tools = document.createElement("div");
       tools.className = "row";
@@ -4731,6 +4832,8 @@ function drawTree(manage) {
         button = document.createElement("button");
       line.className = "treeLine";
       button.className = "treeRecipe";
+      if (page.name === "read" && page.args[0] === row.id)
+        button.setAttribute("aria-current", "page");
       button.dataset.recipe = row.id;
       button.dataset.path = path;
       button.innerHTML = esc(row.data.title) + snippet(row.data.description);
@@ -4765,9 +4868,11 @@ function drawTree(manage) {
         button.draggable = true;
         button.ondragstart = (e) => {
           if (source !== path || !selection.has(row)) select(e, false);
+          draggingRecipe = true;
           e.dataTransfer.effectAllowed = "copy";
           e.dataTransfer.setData("text/plain", String(row.id));
         };
+        button.ondragend = stopMoving;
         line.append(box);
       } else {
         button.onclick = (e) => {
@@ -4775,7 +4880,7 @@ function drawTree(manage) {
             read(row.id);
         };
         button.ondblclick = () => {
-          if (page.name === "library") read(row.id);
+          if (page.name === "library" || page.name === "read") read(row.id);
         };
       }
       bindTreeMenu(button, (anchor) => treeRecipeMenu(row, path, anchor));
