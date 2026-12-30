@@ -162,6 +162,12 @@ label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:c
 .managementLinks button,.managementLinks+section button{min-height:44px;padding:8px 16px}
 .managementLinks .row{gap:8px}
 .managementLinks+section{border-inline-start:4px solid #bd624a}
+.promptDialog{width:min(94vw,800px);max-width:94vw;max-height:92dvh;padding:clamp(14px,3vw,26px)}
+.promptDialog textarea{height:46dvh;min-height:120px;line-height:1.45}
+.promptDialog .row{justify-content:flex-end;gap:8px}
+.promptDialog [role=status]:empty{display:none}
+#versionActions{display:contents}
+#templateEditor>button{margin-top:14px}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");

@@ -241,6 +241,16 @@ const translations = {
   "Personal timer adjustment in seconds":
     "Persönliche Timerkorrektur in Sekunden",
   "Timer sound": "Timer-Ton",
+  "Show prompt": "Prompt anzeigen",
+  "Transcription prompt": "Transkriptionsprompt",
+  "Saving creates a template version including current field edits. Clear the prompt to restore automatic generation.":
+    "Beim Speichern entsteht eine neue Vorlagenversion mit allen aktuellen Feldänderungen. Für die automatische Erstellung den Prompt leeren.",
+  "Save changes before exiting?": "Änderungen vor dem Verlassen speichern?",
+  "Enter a template name before saving.":
+    "Vor dem Speichern einen Vorlagennamen eingeben.",
+  Yes: "Ja",
+  No: "Nein",
+  Exit: "Verlassen",
   Save: "Speichern",
   "Edit earlier version ": "Frühere Version bearbeiten ",
   "No earlier revisions": "Keine früheren Versionen",

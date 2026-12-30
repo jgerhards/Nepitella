@@ -117,7 +117,7 @@ Paste multiple lines into an ingredient name box, for example “250 g flour”,
 
 Use Insert timer or type 10 min and accept with Enter. Escape or further typing leaves plain text. Only explicit markers like [timer:10 min] create timer buttons, so edit old plain-text durations to enable them.
 
-In Templates, Generate from fields fills the prompt box for review. Edit and save a version to override that template's prompt. Clear the box to use automatic generation. Copy transcription prompt in the recipe editor uses the selected template.
+In Templates, select Show prompt at the bottom of the editor. The dialog shows the saved prompt or generates one from the current fields. Save creates a template version including pending field edits. Exit asks whether to save changed text. Choose No to discard the prompt edits. Clear the text and save to resume automatic generation. Copy transcription prompt in the recipe editor uses the selected template version.
 
 ## Editing shortcuts
 Ctrl+Z undoes changes across the recipe. Ctrl+Y or Ctrl+Shift+Z redoes them. The toolbar also works on touch devices. The most recent 500 operations are held in memory during the editing session, including through draft saves.

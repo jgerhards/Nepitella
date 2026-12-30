@@ -274,7 +274,9 @@ window.onbeforeunload = (e) => {
     dirty ||
     saving ||
     uploads ||
+    el("templateEditor")?.inert ||
     templateChanged() ||
+    el("promptDraft")?.value !== el("promptDraft")?.defaultValue ||
     preferencesChanged() ||
     pendingPreferences
   )
@@ -406,6 +408,14 @@ let initialLoad = false;
 let page = null,
   replaying = false,
   returning = false;
+// Keep the viewport when an action redraws the current screen.
+async function redraw(view) {
+  const y = window.scrollY,
+    x = window.scrollX;
+  await view();
+  if (window.scrollY !== y || window.scrollX !== x)
+    window.scrollTo({ left: x, top: y, behavior: "instant" });
+}
 async function navigate(name, ...args) {
   if (replaying) {
     return true;
@@ -441,14 +451,19 @@ window.addEventListener("popstate", async (e) => {
 async function ask(message) {
   return (await askChoice(message)) === "yes";
 }
-function askChoice(message, action = "Confirm", discard = false) {
+function askChoice(
+  message,
+  action = "Confirm",
+  discard = false,
+  cancelLabel = "Cancel",
+) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "confirmation";
     dialog.setAttribute("aria-label", message);
     dialog.innerHTML =
       '<form method="dialog"><p></p><div class=row><button value="cancel" autofocus>' +
-      esc(translate("Cancel")) +
+      esc(translate(cancelLabel)) +
       "</button>" +
       (discard
         ? '<button value="discard">' +
@@ -468,7 +483,13 @@ function askChoice(message, action = "Confirm", discard = false) {
   });
 }
 async function leave() {
-  if (uploads || saving || document.querySelector("dialog[open]")) return false;
+  if (
+    uploads ||
+    saving ||
+    el("templateEditor")?.inert ||
+    document.querySelector("dialog[open]")
+  )
+    return false;
   if (el("interfaceLanguage") && !(await leavePreferences())) return false;
   if (dirty || templateChanged()) {
     clearTimeout(autosave);
@@ -1267,7 +1288,7 @@ async function saveIngredient(id, remove = false) {
     policy: val("entryPolicy"),
   });
   state.ingredients = result.ingredients;
-  if (page.name === "ingredientDictionary") await ingredientDictionary();
+  if (page.name === "ingredientDictionary") await redraw(ingredientDictionary);
   feedback("Changes saved");
 }
 async function dictionary(id) {
@@ -1337,7 +1358,7 @@ async function changeTerm(id, remove = false) {
         },
   );
   state.terms = data.terms;
-  if (page.name === "dictionary") await dictionary();
+  if (page.name === "dictionary") await redraw(dictionary);
   feedback("Changes saved");
 }
 async function languages() {
@@ -1366,7 +1387,7 @@ async function addLanguage() {
     name: val("languageName"),
   });
   state = await post("load");
-  languages();
+  await redraw(languages);
 }
 function languageOptions(selected, interfaceMode = false) {
   const options = state.languages.map((l) => ({
@@ -1465,7 +1486,6 @@ function account(id, readOnly = false) {
       readOnly ? translate("Close") : translate("Cancel"),
       "el('account').replaceChildren()",
     );
-  el("account").scrollIntoView?.({ block: "nearest" });
 }
 async function saveAccount(id) {
   await post("account", {
@@ -1479,7 +1499,7 @@ async function saveAccount(id) {
     review: yes("review"),
   });
   state = await post("load");
-  accounts();
+  await redraw(accounts);
 }
 let ingredientField, types;
 function refreshTypes() {
@@ -1623,6 +1643,18 @@ async function openTemplate(id) {
     '<div id=templateRows></div><div class=row style="margin-top:16px">' +
     btn(translate("+ Add field"), "addField()") +
     btn(translate("Cancel"), "library()") +
+    "<span id=versionActions></span></div>";
+  schema(id).forEach(addField);
+  editor.insertAdjacentHTML(
+    "beforeend",
+    btn(translate("Show prompt"), "showPrompt()"),
+  );
+  versionActions(f);
+  editor.dataset.initial = templateSnapshot();
+  editor.dataset.selected = id;
+}
+function versionActions(f) {
+  el("versionActions").innerHTML =
     btn(
       f ? translate("Save new version") : translate("Create template"),
       "saveFormat()",
@@ -1630,21 +1662,7 @@ async function openTemplate(id) {
     ) +
     (f
       ? btn(translate("Delete template"), "deleteTemplate(" + f.id + ")")
-      : "") +
-    "</div>";
-  schema(id).forEach(addField);
-  editor.insertAdjacentHTML(
-    "beforeend",
-    area(
-      "customPrompt",
-      translate("Transcription prompt · leave blank for automatic text"),
-      storedPrompt(id),
-    ) +
-      btn(translate("Generate from fields"), "generatePrompt()") +
-      btn(translate("Copy transcription prompt"), "copyPrompt()"),
-  );
-  editor.dataset.initial = templateSnapshot();
-  editor.dataset.selected = id;
+      : "");
 }
 let dragged;
 function addField(field = { name: "", type: "text", description: "" }) {
@@ -1749,7 +1767,7 @@ function templateFields() {
       : {}),
   }));
 }
-async function saveFormat() {
+async function saveFormat(prompt = storedPrompt(val("templateChoice"))) {
   const rows = templateFields();
   const ranks = rows.filter(isInstruction).map((r) => r.order);
   if (
@@ -1757,21 +1775,46 @@ async function saveFormat() {
     new Set(ranks).size !== ranks.length ||
     ranks.some((n) => !Number.isSafeInteger(n) || n < 1)
   )
-    return showError(
+    throw new Error(
       "Add instructions with unique positive cooking order numbers.",
     );
   if (rows.filter((row) => row.type === "ingredients").length !== 1)
-    return showError(translate("Add exactly one ingredients field."));
-  if (val("customPrompt").trim())
-    rows.find((r) => r.type === "ingredients").prompt = val("customPrompt");
-  const saved = await post("format", {
-    id: val("templateChoice"),
-    name: val("name"),
-    fields: JSON.stringify(rows),
-  });
-  el("templateEditor").dataset.initial = "";
-  state = await post("load");
-  await templates(saved.id);
+    throw new Error(translate("Add exactly one ingredients field."));
+  const name = val("name").trim(),
+    id = val("templateChoice");
+  if (!name) throw new Error(translate("Enter a template name before saving."));
+  if (prompt.trim()) rows.find((r) => r.type === "ingredients").prompt = prompt;
+  const fields = JSON.stringify(rows);
+  const editor = el("templateEditor");
+  if (editor.inert) return false;
+  editor.inert = true;
+  el("templateChoice").parentElement.inert = true;
+  const snapshot = templateSnapshot();
+  try {
+    const saved = await post("format", { id, name, fields });
+    const previous = state.formats.find((f) => f.id == id);
+    if (previous) previous.current = false;
+    const format = { id: saved.id, name, fields, current: true };
+    state.formats.push(format);
+    if (el("templateEditor") !== editor) return true;
+    const choice = el("templateChoice");
+    choice.innerHTML =
+      '<option value="">' +
+      translate("New template") +
+      "</option>" +
+      templateOptions(saved.id);
+    choice.value = saved.id;
+    editor.dataset.selected = saved.id;
+    editor.dataset.initial = snapshot;
+    versionActions(format);
+    page.args = [saved.id];
+    replacePage();
+    return true;
+  } finally {
+    editor.inert = false;
+    if (el("templateEditor") === editor)
+      el("templateChoice").parentElement.inert = false;
+  }
 }
 function sections(d) {
   if (!d.sections) return [];
@@ -2412,26 +2455,111 @@ function renderSections(d) {
 function storedPrompt(id) {
   return rawSchema(id).find((r) => r.type === "ingredients")?.prompt || "";
 }
-async function generatePrompt() {
-  if (!val("customPrompt") || (await ask(translate("Replace custom prompt?"))))
-    el("customPrompt").value = promptText(templateFields());
+function showPrompt() {
+  const generated = promptText(templateFields());
+  const dialog = document.createElement("dialog");
+  dialog.className = "promptDialog";
+  dialog.setAttribute("aria-labelledby", "promptTitle");
+  dialog.innerHTML =
+    "<h2 id=promptTitle>" +
+    translate("Transcription prompt") +
+    "</h2><p>" +
+    translate(
+      "Saving creates a template version including current field edits. Clear the prompt to restore automatic generation.",
+    ) +
+    '</p><textarea id=promptDraft aria-labelledby="promptTitle"></textarea><p role=status></p><div class=row>' +
+    ["Generate from fields", "Copy transcription prompt", "Exit", "Save"]
+      .map(
+        (label, i) =>
+          '<button class="' +
+          (i === 3 ? "primary" : "") +
+          '">' +
+          translate(label) +
+          "</button>",
+      )
+      .join("") +
+    "</div>";
+  document.body.append(dialog);
+  const draft = el("promptDraft"),
+    status = dialog.querySelector("[role=status]");
+  draft.defaultValue = storedPrompt(val("templateChoice")) || generated;
+  const [generate, copy, exit, saveButton] = dialog.querySelectorAll("button");
+  const changed = () => draft.value !== draft.defaultValue;
+  const close = () => {
+    dialog.close();
+    dialog.remove();
+  };
+  dialog.onclose = () => dialog.remove();
+  async function saveAndClose() {
+    if (!changed()) {
+      close();
+      return;
+    }
+    dialog.inert = true;
+    try {
+      if (await saveFormat(draft.value === generated ? "" : draft.value))
+        close();
+    } catch (error) {
+      status.textContent = translate(error.message);
+    } finally {
+      dialog.inert = false;
+    }
+  }
+  async function leavePrompt() {
+    if (dialog.inert) return;
+    if (!changed()) return close();
+    const answer = await askChoice(
+      translate("Save changes before exiting?"),
+      "Yes",
+      false,
+      "No",
+    );
+    if (answer === "yes") await saveAndClose();
+    else if (answer === "cancel") close();
+  }
+  dialog.oncancel = (e) => {
+    e.preventDefault();
+    leavePrompt();
+  };
+  exit.onclick = leavePrompt;
+  saveButton.onclick = saveAndClose;
+  generate.onclick = async () => {
+    if (!draft.value || (await ask(translate("Replace custom prompt?"))))
+      draft.value = generated;
+  };
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(draft.value || generated);
+      status.textContent = translate("Prompt copied");
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
+  dialog.showModal();
 }
 async function copyPrompt(id) {
-  const text =
-    id === undefined
-      ? val("customPrompt") || promptText(templateFields())
-      : storedPrompt(id) || promptText(schema(id));
-  await navigator.clipboard.writeText(text);
+  await navigator.clipboard.writeText(
+    storedPrompt(id) || promptText(schema(id)),
+  );
   feedback("Prompt copied");
 }
 function promptText(rows) {
-  return (
-    "Transcribe the supplied recipe in its original language. Preserve quantities, timings and temperatures. Flag uncertainties. Include title, portions, ingredients and these sections:\n" +
+  return [
+    "I will provide a recipe as text or an image. Transcribe it for Nepitella, a cookbook that uses a specific template so ingredient amounts can scale with servings and instructions can be followed step by step.",
+    "Keep the original language, quantities, temperatures and timings. Do not invent missing details. Mark anything unclear with [unclear]. Return only the recipe, starting with its title and original number of servings.",
+    "TEMPLATE\nUse these section headings in order. Follow each field description without copying the description into the result.",
     rows
-      .map((f) => f.name + " (" + types[f.type] + "): " + f.description)
-      .join("\n") +
-    "\nUse one step per line, ingredient **(250 g)** per allocation. Repeated mentions need no quantity. Use **bold** and leave *literal* unchanged. Use [timer:10 min] in instructions."
-  );
+      .map(
+        (f) =>
+          f.name +
+          " (" +
+          types[f.type] +
+          ")" +
+          (f.description ? " — " + f.description : ""),
+      )
+      .join("\n"),
+    "FORMATTING\n- Put each ingredient on its own line, for example 250 g flour. Give the total needed for the recipe.\n- Use one item or step per line for bullets, numbered lists and instructions. Omit leading numbers and bullet symbols. Keep paragraphs in free text fields.\n- In instructions, put the amount used in that step immediately after the ingredient, for example flour **(150 g)**. Keep units consistent. If split across steps, the amounts must add up to the total. Repeated mentions need no extra amount. Steps can omit ingredients.\n- Use **bold** for emphasis. Single asterisks stay literal. Mark explicit durations as [timer:10 min] and keep oven temperatures and modes intact.",
+  ].join("\n\n");
 }
 const fields = [
   "title",
@@ -3876,8 +4004,10 @@ function applyLanguage(language) {
 
   el("logoutButton").textContent = translate("Sign out");
   if (el("interfaceLanguage")) {
-    renderPreferences(val("offset"), el("sound").checked, val("timerExpiry"));
-    el("interfaceLanguage").focus();
+    redraw(() =>
+      renderPreferences(val("offset"), el("sound").checked, val("timerExpiry")),
+    );
+    el("interfaceLanguage").focus({ preventScroll: true });
   }
 }
 function changeLanguage(language) {
