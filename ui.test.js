@@ -73,7 +73,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={copyRecipe,save,categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -878,7 +878,7 @@ test("Recipe context actions rename and retain the standard delete decision", as
   button.dispatchEvent(new w.MouseEvent("contextmenu"));
   assert.deepEqual(
     Array.from(d.querySelectorAll("dialog button"), (b) => b.value),
-    ["Open", "Edit", "Rename", "Delete", "cancel"],
+    ["Open", "Edit", "Copy recipe", "Rename", "Delete", "cancel"],
   );
   d.querySelector("dialog").close("Rename");
   await waitFor(() => d.querySelector("#treeName"));
@@ -1032,4 +1032,76 @@ test("Recipe menu fits the viewport and dismisses on outside press or Escape", a
   button.dispatchEvent(new w.MouseEvent("contextmenu"));
   d.body.dispatchEvent(new w.Event("pointerdown"));
   assert.equal(d.querySelector("dialog"), null);
+});
+test("Copy from tree opens a separate untitled recipe with the same content and privacy", async (t) => {
+  const { w, d, button } = await treeFixture(t);
+  const original = w.fixture.rows[0];
+  original.private = true;
+  original.form = 1;
+  Object.assign(original.data, {
+    description: "Winter",
+    base: "2",
+    tags: "Fruit",
+    comments: "Hot",
+    editorial: "Keep",
+    ingredients: JSON.stringify([{ name: "Pear", n: "3", unit: "g" }]),
+    steps: "Wash pears",
+  });
+  const snapshot = JSON.stringify(original);
+  button.dispatchEvent(new w.MouseEvent("contextmenu"));
+  d.querySelector("dialog").close("Copy recipe");
+  await waitFor(() => d.querySelector("#title"));
+  assert.equal(d.activeElement.id, "title");
+  assert.equal(w.location.pathname, "/recipes/new/");
+  const data = w.api.documentData();
+  assert.equal(data.title, "");
+  for (const key of [
+    "description",
+    "tags",
+    "category",
+    "comments",
+    "editorial",
+    "base",
+  ])
+    assert.equal(data[key], original.data[key]);
+  assert.equal(JSON.parse(data.ingredients)[0].name, "Pear");
+  assert.ok(d.querySelector("#private").checked);
+  assert.equal(d.querySelector("#form").value, "1");
+  assert.equal(JSON.stringify(original), snapshot);
+  let payload;
+  w.request = async (a, x) => {
+    assert.equal(a, "save");
+    payload = x;
+    return { id: 8, draft: true, data: JSON.parse(x.data) };
+  };
+  await w.api.save(false);
+  assert.equal(payload.id, "");
+  assert.equal(payload.copyFrom, 7);
+  assert.equal(payload.copyVersion, 3);
+  assert.equal(original.data.title, "Pear");
+});
+test("Editor copy carries unsaved changes without saving the original", async (t) => {
+  const { w, d, requests } = await treeFixture(t);
+  await w.api.edit(7);
+  d.querySelector("#description").value = "Fresh";
+  d.querySelector("#description").dispatchEvent(
+    new w.Event("input", { bubbles: true }),
+  );
+  await w.api.copyRecipe();
+  assert.equal(d.querySelector("#title").value, "");
+  assert.equal(w.api.documentData().description, "Fresh");
+  assert.equal(w.fixture.rows[0].data.description, undefined);
+  assert.equal(requests.length, 0);
+  assert.equal(d.querySelector("#undoRecipe").disabled, true);
+});
+test("Search displays a localized edit timestamp only when known", async (t) => {
+  const { w, d } = await treeFixture(t);
+  const stamp = "2026-03-22T11:25:00Z";
+  w.fixture.rows[0].edited = stamp;
+  await w.api.library(false, false, "all", "Pear");
+  assert.equal(d.querySelector(".editStamp time").dateTime, stamp);
+  assert.match(d.querySelector(".editStamp").textContent, /Last edited.*2026/);
+  w.fixture.rows[0].edited = null;
+  d.querySelector("#app").oninput();
+  assert.equal(d.querySelector(".editStamp"), null);
 });

@@ -28,7 +28,14 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image
 
-from .catalog import catalog, edit_catalog, lock_catalog, normalize_recipe
+from .catalog import (
+    catalog,
+    duplicate_title,
+    edit_catalog,
+    lock_catalog,
+    normalize_recipe,
+    title_taken,
+)
 from .management_api import can_reset, edit_ingredient, ingredients, reset_demo
 from .models import AmountTerm, Format, Language, Preferences, Recipe, Revision, User
 
@@ -120,6 +127,7 @@ def serialize(row, user):
         "draft": row.draft,
         "owner": row.owner_id,
         "date": row.created.isoformat(),
+        "edited": row.edited.isoformat() if row.edited else None,
         "form": row.form_id,
         "image": bool(row.image),
     }
@@ -581,6 +589,19 @@ def api(r):
     if publish and not data.get("title", "").strip():
         return HttpResponse("Enter a title", status=400)
     row = Recipe(owner=user)
+    source_id = r.POST.get("copyFrom")
+    if source_id:
+        if r.POST.get("id") or not re.fullmatch(r"[1-9][0-9]{0,17}", source_id):
+            return HttpResponse("Invalid copy source.", status=400)
+        source = get_object_or_404(rows.select_for_update(), pk=source_id)
+        if str(source.version) != r.POST.get("copyVersion"):
+            return HttpResponse(
+                "The original changed. Reopen it before copying.", status=409
+            )
+        if source.private and source.owner_id != user.id and r.POST["private"] != "yes":
+            raise PermissionDenied
+        row.form_id = source.form_id
+        row.image = source.image
     if r.POST.get("id"):
         row = get_object_or_404(rows.select_for_update(), pk=r.POST["id"])
         if row.version != int(r.POST["version"]):
@@ -606,6 +627,8 @@ def api(r):
             )
     if row.parent_id and row.parent.private and r.POST["private"] != "yes":
         raise PermissionDenied
+    if publish and title_taken(data["title"], row):
+        return duplicate_title()
     if row.pk and not row.draft:
         patch = jsonpatch.make_patch(data, row.data).to_string()
         Revision.objects.create(

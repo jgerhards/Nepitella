@@ -226,3 +226,105 @@ class CatalogTests(TestCase):
         self.pref.save()
         for op in ("title", "move"):
             self.assertEqual(self.change(op, "Fruit", name="Other").status_code, 403)
+
+    def save_doc(self, title, publish="yes", **fields):
+        return self.api(
+            "save",
+            publish=publish,
+            private="no",
+            data=json.dumps({"title": title}),
+            **fields,
+        )
+
+    def test_title_conflicts_and_drafts(self):
+        for name in ("pear", "  PEAR "):
+            self.assertEqual(self.save_doc(name).status_code, 409)
+        self.assertEqual(self.save_doc("Green   Pear").status_code, 200)
+        self.assertEqual(self.save_doc("green pear").status_code, 409)
+        self.assertEqual(self.change("title", "", name=" GREEN pear ").status_code, 409)
+        self.assertEqual(self.save_doc("Pear", "no").status_code, 200)
+        self.assertEqual(self.save_doc("", "no").status_code, 200)
+        draft = self.save_doc("Pear", "no", id=self.recipe.pk, version=0).json()
+        self.assertEqual(
+            self.save_doc(
+                "green pear", id=draft["id"], version=draft["version"]
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.save_doc("Pear", id=draft["id"], version=draft["version"]).status_code,
+            200,
+        )
+        self.assertEqual(self.save_doc("Straße").status_code, 200)
+        self.assertEqual(self.save_doc("STRASSE").status_code, 409)
+
+    def test_copy_is_independent_and_keeps_retired_format_and_photo(self):
+        fmt = Format.objects.create(name="Old", fields="[]", current=False)
+        self.recipe.form = fmt
+        self.recipe.image = "photos/example.jpg"
+        self.recipe.save()
+        copy = self.save_doc(
+            "New", copyFrom=self.recipe.pk, copyVersion=0, form=fmt.pk
+        ).json()
+        self.assertNotEqual(copy["id"], self.recipe.pk)
+        self.assertTrue(copy["image"])
+        self.assertEqual(copy["form"], fmt.pk)
+        self.assertTrue(copy["edited"])
+        self.assertIsNone(Recipe.objects.get(pk=copy["id"]).parent_id)
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.version, 0)
+        self.assertEqual(self.recipe.data["title"], "Pear")
+        self.assertEqual(
+            self.save_doc("Newer", copyFrom=self.recipe.pk, copyVersion=1).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.save_doc(
+                "Overwrite", copyFrom=self.recipe.pk, copyVersion=0, id=copy["id"]
+            ).status_code,
+            400,
+        )
+
+    def test_copy_scope_and_edit_time(self):
+        other = User.objects.create_user("elsewhere")
+        private = Recipe.objects.create(
+            owner=other, draft=False, private=True, data={"title": "Hidden"}
+        )
+        self.assertEqual(
+            self.save_doc("Another", copyFrom=private.pk, copyVersion=0).status_code,
+            404,
+        )
+        self.assertEqual(self.save_doc("hidden").status_code, 409)
+        before = self.recipe.edited
+        self.assertEqual(self.change("title", "", name="Changed").status_code, 200)
+        self.recipe.refresh_from_db()
+        self.assertGreater(self.recipe.edited, before)
+        self.assertEqual(
+            self.api("load").json()["rows"][0]["edited"], self.recipe.edited.isoformat()
+        )
+        self.client.force_login(other)
+        self.assertEqual(
+            self.save_doc("Denied", copyFrom=self.recipe.pk, copyVersion=1).status_code,
+            403,
+        )
+
+    def test_metadata_backfill_uses_history_and_rejects_duplicate_imports(self):
+        from importlib import import_module
+
+        from django.apps import apps
+        from django.db import connection
+
+        from .models import Revision
+
+        populate = import_module("book.migrations.0008_recipe_metadata").populate
+        rev = Revision.objects.create(recipe=self.recipe, author=self.user, patch=b"")
+        Recipe.objects.filter(pk=self.recipe.pk).update(title_key=None, edited=None)
+        with connection.schema_editor(atomic=False) as editor:
+            populate(apps, editor)
+            self.recipe.refresh_from_db()
+            self.assertEqual(self.recipe.edited, rev.created)
+            self.assertIsNotNone(self.recipe.title_key)
+            duplicate = Recipe.objects.create(owner=self.user, data={"title": "PEAR"})
+            Recipe.objects.filter(pk=duplicate.pk).update(draft=False)
+            with self.assertRaisesRegex(RuntimeError, "duplicate"):
+                populate(apps, editor)

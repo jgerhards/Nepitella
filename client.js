@@ -1084,6 +1084,24 @@ function search() {
           .join(""),
       ) || "<section>" + translate("No matches") + "</section>";
 }
+function editStamp(row) {
+  if (!row.edited) return "";
+  const time = new Date(row.edited);
+  if (Number.isNaN(time.getTime())) return "";
+  const label = time.toLocaleString(
+    state.language === "de" ? "de-DE" : "en-GB",
+    { dateStyle: "medium", timeStyle: "short" },
+  );
+  return (
+    "<small class=editStamp>" +
+    translate("Last edited") +
+    ' <time datetime="' +
+    esc(row.edited) +
+    '">' +
+    esc(label) +
+    "</time></small>"
+  );
+}
 function cards(results) {
   return results
     .map(
@@ -1102,6 +1120,7 @@ function cards(results) {
         snippet(x.data.description) +
         esc(x.data.tags) +
         (x.private ? translate(" · Private") : "") +
+        editStamp(x) +
         (x.draft
           ? '<div style="margin-top:16px">' +
             btn(
@@ -2988,9 +3007,32 @@ async function finishExit(keep) {
   dialog.close();
   await library(keep);
 }
-async function edit(id, folder = "") {
+async function copyRecipe(row) {
+  if (!state.staff) return;
+  if (saving || uploads) {
+    showError(translate("Please wait for saving or uploading to finish."));
+    return;
+  }
+  const fromEditor = !row;
+  const source = row || current;
+  const copy = {
+    data: { ...(fromEditor ? documentData() : source.data), title: "" },
+    private: fromEditor ? el("private").checked : source.private,
+    form: fromEditor ? Number(val("form")) || null : source.form,
+    copyFrom: source.id || source.copyFrom,
+    copyVersion: source.id ? source.version : source.copyVersion,
+  };
+  const cover = fromEditor ? currentCover : null;
+  // Unsaved fields transfer to the new editor. Never write to the source on copy.
+  if (fromEditor) {
+    clearTimeout(autosave);
+    dirty = false;
+  }
+  await edit(undefined, "", copy, cover);
+}
+async function edit(id, folder = "", copy = null, cover = null) {
   if (!(await navigate("edit", id, folder))) return;
-  if (!id && !state.formats.some((f) => f.current)) {
+  if (!id && !copy && !state.formats.some((f) => f.current)) {
     app.innerHTML =
       "<section><h2>" +
       translate("Create a template first") +
@@ -3001,10 +3043,14 @@ async function edit(id, folder = "") {
     return;
   }
   editing = true;
-  current = find(id) || {
-    data:
-      folder && state.categories?.includes(folder) ? { category: folder } : {},
-  };
+  currentCover = cover;
+  current = copy ||
+    find(id) || {
+      data:
+        folder && state.categories?.includes(folder)
+          ? { category: folder }
+          : {},
+    };
   const d = current.data;
   app.innerHTML =
     "<h1>" +
@@ -3013,7 +3059,7 @@ async function edit(id, folder = "") {
     btn(translate("Layout"), "toggleLayout()") +
     check("private", translate("Private"), current.private) +
     "<select id=form>" +
-    (id && !current.form
+    ((id || copy) && !current.form
       ? '<option value="">' + translate("Saved sections") + "</option>"
       : "") +
     templateOptions(current.form) +
@@ -3074,6 +3120,7 @@ async function edit(id, folder = "") {
     btn(translate("Check"), "validate()") +
     btn(translate("Save draft"), "save(false)") +
     btn(translate("Publish"), "save(true)", true) +
+    btn(translate("Copy recipe"), "copyRecipe()") +
     btn(translate("Export"), "download(documentData())") +
     btn(translate("Exit editor"), "exitEditor()") +
     '</div><dialog id="exitDialog" aria-labelledby="exitTitle"><h2 id="exitTitle">' +
@@ -3115,6 +3162,10 @@ async function edit(id, folder = "") {
   }
   preview();
   recordEdit();
+  if (copy) {
+    dirty = true;
+    el("title").focus();
+  }
   app.oninput = (event) => {
     if (event?.target === el("form") || event?.target?.closest(".imageDrop"))
       return;
@@ -3281,6 +3332,9 @@ async function save(publish) {
     const changes = {
       id: current.id || "",
       version: current.version || 0,
+      ...(current.copyFrom
+        ? { copyFrom: current.copyFrom, copyVersion: current.copyVersion }
+        : {}),
       form: val("form"),
       private: yes("private"),
       publish: publish ? "yes" : "no",
@@ -4852,12 +4906,13 @@ async function folderMenu(path, remove, anchor) {
 async function treeRecipeMenu(row, path, anchor) {
   const actions = [
     "Open",
-    ...(state.staff ? ["Edit"] : []),
+    ...(state.staff ? ["Edit", "Copy recipe"] : []),
     ...(state.manager ? ["Rename", "Delete"] : []),
   ];
   const { action } = await treeActions(row.data.title, actions, anchor);
   if (action === "Open") return read(row.id);
   if (action === "Edit" && state.staff) return edit(row.id);
+  if (action === "Copy recipe" && state.staff) return copyRecipe(row);
   if (!state.manager) return;
   if (action === "Delete") return removeRecipes([row], path, false);
   if (action === "Rename") {

@@ -1,3 +1,6 @@
+import hashlib
+import unicodedata
+
 from django.contrib.auth.models import User
 from django.db import models
 
@@ -21,7 +24,25 @@ class Format(models.Model):
     current = models.BooleanField(default=True)
 
 
+def recipe_key(title):
+    normalized = " ".join(unicodedata.normalize("NFC", title).casefold().split())
+    return hashlib.sha256(normalized.encode()).hexdigest() if normalized else None
+
+
 class Recipe(models.Model):
+    title_key = models.CharField(max_length=64, unique=True, null=True, editable=False)
+    edited = models.DateTimeField(auto_now=True, null=True)
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if fields is None or {"draft", "data"}.intersection(fields):
+            self.title_key = (
+                None if self.draft else recipe_key(self.data.get("title", ""))
+            )
+            if fields is not None:
+                kwargs["update_fields"] = set(fields) | {"title_key", "edited"}
+        return super().save(*args, **kwargs)
+
     owner = models.ForeignKey(User, on_delete=models.PROTECT)
     private = models.BooleanField(default=False)
     draft = models.BooleanField(default=True)

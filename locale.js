@@ -1,5 +1,11 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Last edited": "Zuletzt bearbeitet",
+  "Copy recipe": "Rezept kopieren",
+  "This recipe name is unavailable. Choose another name.":
+    "Dieser Rezeptname ist nicht verfügbar. Bitte einen anderen Namen wählen.",
+  "The original changed. Reopen it before copying.":
+    "Das Original wurde geändert. Bitte vor dem Kopieren erneut öffnen.",
   "Invalid category name or parent":
     "Ungültiger Kategoriename oder übergeordnete Kategorie",
   "Move to top level": "Auf oberste Ebene verschieben",
