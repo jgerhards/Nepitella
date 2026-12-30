@@ -384,3 +384,25 @@ class CatalogTests(TestCase):
         )
         self.assertEqual(first.created, second.created)
         self.assertGreater(second.edited, first.edited)
+
+    def test_category_initials(self):
+        for name in ("baking", "3 meals", "!special"):
+            self.assertEqual(
+                self.api(kind="category", op="add", name=name).status_code, 200
+            )
+        self.assertEqual(
+            self.api(
+                kind="category", op="add", old="Baking", name="sourdough"
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.api(
+                kind="category", op="move", old="Baking", name="bread"
+            ).status_code,
+            200,
+        )
+        self.assertSetEqual(
+            set(CatalogEntry.objects.values_list("name", flat=True)),
+            {"Bread", "Bread/Sourdough", "3 meals", "!special"},
+        )

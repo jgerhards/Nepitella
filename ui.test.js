@@ -414,7 +414,14 @@ test("Filled buttons keep white text in both themes, including dialog confirmati
       "</style><button class=active></button><dialog open><div class=row><button></button><button class=primary></button></div></dialog>",
   );
   const w = dom.window;
-  for (const theme of ["", "dark", "alpine", "alpine dark"]) {
+  for (const theme of [
+    "",
+    "dark",
+    "alpine",
+    "alpine dark",
+    "cornflower",
+    "cornflower dark",
+  ]) {
     w.document.body.className = theme;
     for (const button of w.document.querySelectorAll(".active,.primary")) {
       const style = w.getComputedStyle(button);
@@ -939,7 +946,15 @@ test("Category popup adds children, renames in place and moves without renaming"
     assert.equal(item.parentElement.open, open);
     assert.deepEqual(
       [...d.querySelectorAll("dialog button")].map((b) => b.value),
-      ["New recipe", "Add subcategory", "Rename", "Move", "Delete", "cancel"],
+      [
+        "New recipe",
+        "Add top-level category",
+        "Add subcategory",
+        "Rename",
+        "Move",
+        "Delete",
+        "cancel",
+      ],
     );
     d.querySelector("dialog").close(action);
     await waitFor(() => d.getElementById(field));
@@ -962,7 +977,7 @@ test("Landing folder actions respect manager scope and preserve deletion prompts
   );
   assert.deepEqual(
     [...d.querySelectorAll("dialog button")].map((b) => b.value),
-    ["New recipe", "cancel"],
+    ["New recipe", "Add top-level category", "cancel"],
   );
   d.querySelector("dialog").close("cancel");
   folder().dispatchEvent(
@@ -1247,4 +1262,61 @@ test("Reader history opens the selected revision in the editor for maintainers o
   d.querySelector("#revisionView section button").click();
   await waitFor(() => d.querySelector("#title")?.value === "Prior");
   assert.equal(w.location.pathname, "/recipes/7/edit/");
+});
+test("Home features visible recipes, remembers visits and rotates suggestions", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.rows.push(
+    { id: 9, date: "2026-03-01", data: { title: "Apple" } },
+    { id: 10, draft: true, data: { title: "Secret" } },
+  );
+  await w.api.read(7);
+  await w.api.library(false, true);
+  assert.match(d.querySelector(".homeLists").textContent, /Pear/);
+  assert.doesNotMatch(d.querySelector("#homeContent").textContent, /Secret/);
+  const before = d.querySelector("#featured h1").textContent;
+  d.querySelector("#shuffle").click();
+  assert.notEqual(d.querySelector("#featured h1").textContent, before);
+  w.fixture.rows = [];
+  await w.api.library(false, true);
+  assert.doesNotMatch(d.querySelector("#homeContent").textContent, /Pear/);
+});
+test("Tree orders recipes before child folders and previews descriptions on hover", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.rows.push(
+    { id: 4, data: { title: "Zest", category: "Fruit" } },
+    { id: 5, data: { title: "Apple", category: "Fruit", description: "Tart" } },
+  );
+  await w.api.categories();
+  const folder = d.querySelector('[data-path="Fruit"]');
+  const first = folder.querySelector(".treeRecipe");
+  assert.equal(first.textContent, "Apple");
+  assert.ok(
+    first.compareDocumentPosition(folder.querySelector("details")) &
+      w.Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  assert.ok(first.querySelector("svg"));
+  first.onpointerenter({ pointerType: "mouse" });
+  assert.match(d.querySelector("#recipeTip").textContent, /Tart/);
+  first.dispatchEvent(new w.Event("pointerleave"));
+  assert.equal(d.querySelector("#recipeTip"), null);
+  first.click();
+  first.dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "Delete", bubbles: true }),
+  );
+  assert.ok(d.querySelector("dialog [value=keep]"));
+});
+test("Top-level action creates a root and Cornflower supports dark appearance", async (t) => {
+  const { w, d, requests } = await treeFixture(t);
+  d.querySelector("summary").dispatchEvent(new w.MouseEvent("contextmenu"));
+  d.querySelector("dialog").close("Add top-level category");
+  await waitFor(() => d.querySelector("#treeName"));
+  d.querySelector("#treeName").value = "Meals";
+  d.querySelector("dialog").close("save");
+  await waitFor(() => requests.length);
+  assert.equal(requests[0].old, "");
+  await w.api.preferences();
+  const choice = d.querySelector("#schemeChoice");
+  choice.value = "cornflower";
+  choice.onchange();
+  assert.ok(d.body.classList.contains("cornflower"));
 });

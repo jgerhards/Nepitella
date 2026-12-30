@@ -99,7 +99,7 @@ Use **Sort by** in any search to order each result group by name, date added or 
 
 Submit a search in the header to search accessible recipes, drafts and current templates. Open Advanced search to filter by type, title and description. For recipes and drafts, use tags, category and dates. For templates, filter by field name or description. Visitors can search published recipes available to them.
 
-Recipes and Templates each offer View all, Search and Create new for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. In Preferences, choose Botanical or Alpine Blue under Color scheme. Appearance independently selects Light, Dark or Automatic. Automatic follows the system as it changes. Both choices apply immediately in this browser, including on the sign-in page. New browsers start with Botanical and Automatic.
+Recipes and Templates each offer View all, Search and Create new for maintainers. Drafts offers View all and Search. Use Only my drafts to narrow the results. In Preferences, choose Botanical, Alpine Blue or Cornflower under Color scheme. Appearance independently selects Light, Dark or Automatic. Automatic follows the system as it changes. Both choices apply immediately in this browser, including on the sign-in page. New browsers start with Botanical and Automatic.
 
 ### Search and visibility
 
@@ -213,3 +213,10 @@ Published titles must be unique across the cookbook, including private recipes. 
 Before upgrading to migration 0008, resolve any conflicting published titles using the current editor. The migration stops on duplicates and leaves the names unchanged.
 
 Maintainers can open History while viewing or editing a saved recipe. Select an earlier version to preview it, then choose Use in editor to load its fields or Close to leave edits unchanged. Working copies include their published parent's history. In guided cooking, use Exit cooking view to return to the full recipe. Click Management directly for its overview or tap the overview entry on touchscreens.
+
+
+## Cookbook home
+
+Click the sprig to open the cookbook. The featured recipe rotates daily and prefers recipes with photos. Surprise me chooses another visible recipe. Recent visits use recipe IDs stored for this account in the current browser tab. The page also lists recent additions and application highlights.
+
+Folders and recipes are sorted alphabetically, with recipes above subfolders. Hover over a recipe to preview its description. Managers can add a top-level category from the folder menu. In category management, press Delete after selecting recipes to open the confirmation flow.
