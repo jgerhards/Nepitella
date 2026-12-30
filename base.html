@@ -193,7 +193,7 @@ label.prefRow{display:grid;grid-template-columns:minmax(0,1fr) 45%;align-items:c
 .treeDialog form{display:grid;gap:.55rem}
 .treeDialog h2{margin:0 0 .4rem}
 .treeDialog button{min-height:44px}
-.treeRecipe{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.treeRecipe,#folders summary[aria-haspopup]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 #folders summary[draggable=true]{cursor:grab}
 #folders summary.dropHere,#topDrop{background:var(--soft);outline:2px dashed var(--leaf)}
 #topDrop{position:absolute;inset:0;z-index:2;padding:.65rem;text-align:center}.treeTools:has(#topDrop:not([hidden])){position:sticky}

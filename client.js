@@ -4314,13 +4314,6 @@ async function catalogChange(op, old, name, choices = [], kind = "category") {
   const loaded = await post("load");
   if (view !== page) return;
   state = loaded;
-  if (view.name === "library") {
-    drawTree(false);
-    el("cards").innerHTML = cards(
-      state.rows.filter((x) => !x.draft).slice(0, 6),
-    );
-    return;
-  }
   if (op === "move") {
     const expanded = (page.expanded || []).map((path) =>
       inFolder(path, old) ? name + path.slice(old.length) : path,
@@ -4333,6 +4326,17 @@ async function catalogChange(op, old, name, choices = [], kind = "category") {
       ]),
     ];
     replacePage();
+  }
+  if (kind === "category" && op === "add" && old) {
+    page.expanded = [...new Set([...(page.expanded || []), old])];
+    replacePage();
+  }
+  if (view.name === "library") {
+    drawTree(false);
+    el("cards").innerHTML = cards(
+      state.rows.filter((x) => !x.draft).slice(0, 6),
+    );
+    return;
   }
   await redraw(kind === "tags" ? tagDictionary : categories);
 }
@@ -4602,6 +4606,18 @@ function drawTree(manage) {
         folder.open = true;
       }
     };
+    const remove = () =>
+      removeRecipes(
+        recipes.filter((x) =>
+          lines(x.data.category)
+            .map((v) => v.trim())
+            .some((p) => p === path || p.startsWith(path + "/")),
+        ),
+        path,
+        true,
+      );
+    if (state.manager && path)
+      bindTreeMenu(summary, () => folderMenu(path, remove));
     if (manage && path) {
       summary.draggable = true;
       summary.ondragstart = (e) => {
@@ -4646,16 +4662,7 @@ function drawTree(manage) {
       };
       const del = document.createElement("button");
       del.textContent = translate("Delete category");
-      del.onclick = () =>
-        removeRecipes(
-          recipes.filter((x) =>
-            lines(x.data.category)
-              .map((v) => v.trim())
-              .some((p) => p === path || p.startsWith(path + "/")),
-          ),
-          path,
-          true,
-        );
+      del.onclick = remove;
       const rename = document.createElement("button");
       rename.textContent = translate("Rename or move");
       rename.onclick = () => editFolder(path);
@@ -4714,7 +4721,7 @@ function drawTree(manage) {
           if (page.name === "library") read(row.id);
         };
       }
-      bindTreeMenu(button, row, path);
+      bindTreeMenu(button, () => treeRecipeMenu(row, path));
       line.append(button);
       folder.append(line);
     });
@@ -4748,20 +4755,46 @@ function treeDialog(title, body) {
     dialog.querySelector("input")?.select();
   });
 }
+function treeActions(title, actions) {
+  return treeDialog(
+    title,
+    actions
+      .map(
+        (a) =>
+          '<button value="' + esc(a) + '">' + esc(translate(a)) + "</button>",
+      )
+      .join(""),
+  );
+}
+async function folderMenu(path, remove) {
+  const { action } = await treeActions(path, [
+    "Add subcategory",
+    "Rename",
+    "Move",
+    "Delete",
+  ]);
+  if (!state.manager) return;
+  if (action === "Delete") return remove();
+  if (action === "Add subcategory") {
+    const result = await treeDialog(
+      translate(action) + " · " + path,
+      input("treeName", translate("New category")) +
+        "<button class=primary value=save>" +
+        translate("Add") +
+        "</button>",
+    );
+    if (result.action === "save")
+      return catalogChange("add", path, result.name);
+  }
+  if (action === "Rename" || action === "Move") return editFolder(path, action);
+}
 async function treeRecipeMenu(row, path) {
   const actions = [
     "Open",
     ...(state.staff ? ["Edit"] : []),
     ...(state.manager ? ["Rename", "Delete"] : []),
   ];
-  const { action } = await treeDialog(
-    row.data.title,
-    actions
-      .map(
-        (a) => '<button value="' + a + '">' + esc(translate(a)) + "</button>",
-      )
-      .join(""),
-  );
+  const { action } = await treeActions(row.data.title, actions);
   if (action === "Open") return read(row.id);
   if (action === "Edit" && state.staff) return edit(row.id);
   if (!state.manager) return;
@@ -4778,7 +4811,7 @@ async function treeRecipeMenu(row, path) {
       await catalogChange("title", "", name, [decision(row)]);
   }
 }
-function bindTreeMenu(button, row, path) {
+function bindTreeMenu(button, showMenu) {
   let timer,
     origin,
     held = false;
@@ -4789,7 +4822,7 @@ function bindTreeMenu(button, row, path) {
   function open() {
     cancel();
     if (!button.isConnected || document.querySelector("dialog[open]")) return;
-    treeRecipeMenu(row, path);
+    showMenu();
   }
   button.setAttribute("aria-haspopup", "dialog");
   // A synthetic click on release would otherwise hit the newly opened dialog.
@@ -4858,35 +4891,44 @@ async function moveFolder(path, parent, label) {
     affected.map((row) => decision(row)),
   );
 }
-async function editFolder(path) {
+async function editFolder(path, action = "Rename or move") {
   const parent = path.split("/").slice(0, -1).join("/");
   const result = await treeDialog(
-    translate("Rename or move"),
-    input("treeName", translate("Category"), path.split("/").pop()) +
-      "<label>" +
-      translate("Parent category") +
-      '<select id=treeParent><option value="">' +
-      translate("Top level") +
-      "</option>" +
-      state.categories
-        .filter((p) => !inFolder(p, path))
-        .map(
-          (p) =>
-            '<option value="' +
-            esc(p) +
-            '" ' +
-            (p === parent ? "selected" : "") +
-            ">" +
-            esc(p) +
-            "</option>",
-        )
-        .join("") +
-      "</select></label><button class=primary value=save>" +
+    translate(action) + " · " + path,
+    (action === "Move"
+      ? ""
+      : input("treeName", translate("Category"), path.split("/").pop())) +
+      (action === "Rename"
+        ? ""
+        : "<label>" +
+          translate("Parent category") +
+          '<select id=treeParent><option value="">' +
+          translate("Top level") +
+          "</option>" +
+          state.categories
+            .filter((p) => !inFolder(p, path))
+            .map(
+              (p) =>
+                '<option value="' +
+                esc(p) +
+                '" ' +
+                (p === parent ? "selected" : "") +
+                ">" +
+                esc(p) +
+                "</option>",
+            )
+            .join("") +
+          "</select></label>") +
+      "<button class=primary value=save>" +
       translate("Save") +
       "</button>",
   );
   if (result.action === "save")
-    await moveFolder(path, result.parent, result.name);
+    await moveFolder(
+      path,
+      action === "Rename" ? parent : result.parent,
+      action === "Move" ? path.split("/").pop() : result.name,
+    );
 }
 
 startApp();

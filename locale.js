@@ -6,6 +6,7 @@ const translations = {
   "Rename or move": "Umbenennen oder verschieben",
   Open: "Öffnen",
   Delete: "Löschen",
+  Move: "Verschieben",
   Rename: "Umbenennen",
   Categories: "Kategorien",
   "Create new": "Neu erstellen",
