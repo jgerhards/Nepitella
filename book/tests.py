@@ -18,6 +18,23 @@ class AccessTests(TestCase):
     def api(self, action, **kw):
         return self.client.post("/api/", dict(action=action, **kw), secure=True)
 
+    def test_display_name(self):
+        self.author.is_staff = False
+        self.author.save()
+        Recipe.objects.create(owner=self.author, draft=False)
+        self.client.force_login(self.author)
+        self.assertEqual(self.api("load").json()["rows"][0]["author"], "")
+        self.assertEqual(self.api("timer", displayName=" Alex ").status_code, 200)
+        self.assertEqual(self.api("timer", displayName="x" * 81).status_code, 400)
+        self.assertEqual(self.api("load").json()["displayName"], "Alex")
+        self.client.force_login(self.reader)
+        self.assertEqual(self.api("timer", displayName="Sam").status_code, 200)
+        data = self.api("load").json()
+        self.assertEqual(data["displayName"], "Sam")
+        self.assertEqual(data["rows"][0]["author"], "Alex")
+        self.assertEqual(self.api("timer", displayName="").status_code, 200)
+        self.assertEqual(self.api("load").json()["displayName"], "")
+
     def test_permissions(self):
         Recipe.objects.create(owner=self.author, private=True, draft=False)
         Recipe.objects.create(owner=self.author, draft=True)
