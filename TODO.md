@@ -13,6 +13,8 @@
 
 ## Recipe authoring and discovery
 
+- [ ] Let each user mark and unmark favorite recipes and browse their favorites.
+
 - [ ] [#50 Compare two recipe versions](https://github.com/jgerhards/Nepitella/issues/50)
 
 - [ ] Support named subsections within a single Instructions field. Preserve step order and subsection headings in the editor, recipe view and guided cooking.

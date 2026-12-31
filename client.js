@@ -838,107 +838,126 @@ window.addEventListener("resize", () => {
   menuWidth = innerWidth;
 });
 
-function recentIds() {
-  return (sessionStorage.getItem("recent-" + state.uid) || "")
-    .split(",")
-    .map(Number)
-    .filter(Boolean);
+function cookingKey() {
+  return "cooking-" + state.uid;
+}
+function savedCooking() {
+  try {
+    return JSON.parse(localStorage.getItem(cookingKey()));
+  } catch {
+    return null;
+  }
 }
 function renderHome() {
-  const host = el("homeContent");
+  const host = el("homeContent"),
+    now = new Date(),
+    hour = now.getHours(),
+    lang = state.language === "de" ? "de" : "en-US";
+  const greeting = translate(
+    hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening",
+  );
   const rows = state.rows
     .filter((r) => !r.draft)
     .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-  if (!rows.length) {
-    host.innerHTML =
-      "<section><h1>" +
-      translate("Your cookbook is empty") +
-      "</h1>" +
-      (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "") +
-      "</section>";
-    return;
-  }
-  const recent = recentIds()
-    .map((id) => rows.find((r) => r.id === id))
-    .filter(Boolean)
-    .slice(0, 3);
-  function entry(row, reading) {
+  const saved = savedCooking(),
+    active = rows.find(
+      (r) =>
+        r.id === saved?.id &&
+        r.version === saved.version &&
+        Number.isInteger(saved.step) &&
+        saved.step >= 0 &&
+        Number.isInteger(saved.total) &&
+        saved.total > saved.step,
+    );
+  function entry(r) {
+    const days = Math.round(
+      (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) -
+        Date.parse(r.date)) /
+        86400000,
+    );
+    const date = Number.isFinite(days)
+      ? new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(
+          -days,
+          "day",
+        )
+      : "";
     return (
       '<button class=homeEntry onclick="read(' +
-      row.id +
+      r.id +
       ')">' +
-      (reading && row.image
-        ? '<img alt="" src="/photo/' + row.id + '/">'
-        : "") +
-      "<span>" +
-      esc(row.data.title) +
-      "</span>" +
-      (reading
-        ? ""
-        : "<small>" +
-          esc(row.date.split("-").reverse().join(".")) +
-          "</small>") +
-      "</button>"
+      (r.image ? '<img alt="" src="/photo/' + r.id + '/">' : "") +
+      "<span><strong>" +
+      esc(r.data.title) +
+      "</strong>" +
+      snippet(r.data.description) +
+      "<small>" +
+      (r.author ? translate("By ") + esc(r.author) + " · " : "") +
+      esc(date) +
+      "</small></span></button>"
     );
   }
   host.innerHTML =
-    "<section id=featured></section><div class=homeLists>" +
-    (recent.length
-      ? "<div><h2>" +
-        translate("Pick up where you left off") +
-        "</h2>" +
-        recent.map((r) => entry(r, true)).join("") +
-        "</div>"
-      : "") +
-    "<div><div class=row><h2>" +
-    translate("Recently added") +
+    "<h1>" +
+    greeting +
+    (state.displayName ? ", " + esc(state.displayName) : "") +
+    "</h1><time>" +
+    now.toLocaleDateString(lang, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }) +
+    "</time><div class=newsGrid><div class=latest><h2>" +
+    translate("New in the cookbook") +
     "</h2>" +
-    btn(translate("View all"), "library()") +
+    (rows.length
+      ? rows.slice(0, 3).map(entry).join("")
+      : translate("Your cookbook is empty") +
+        (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "")) +
     "</div>" +
-    rows
-      .slice(0, 5)
-      .map((r) => entry(r, false))
-      .join("") +
-    "</div></div><details class=homeNews><summary>" +
-    translate("What’s new in Nepitella") +
+    (active
+      ? "<div class=resumeCard><h2>" +
+        translate("Continue cooking") +
+        "</h2><h3>" +
+        esc(active.data.title) +
+        "</h3>" +
+        translate("Step ") +
+        (saved.step + 1) +
+        translate(" of ") +
+        saved.total +
+        '<progress value="' +
+        (saved.step + 1) +
+        '" max="' +
+        saved.total +
+        '"></progress><button id=resumeCooking class=primary>' +
+        translate("Resume") +
+        "</button></div>"
+      : "") +
+    "<div class=updates><h2>" +
+    translate("What’s new") +
+    "</h2><h3>" +
+    translate("Copy a recipe") +
+    "</h3>" +
+    translate("Duplicate any recipe to make a new version or a variation.") +
+    "<h3>" +
+    translate("Sort search results") +
+    "</h3>" +
+    translate("Sort results by title, date added or last edit.") +
+    "<details><summary>" +
+    translate("View changelog") +
     "</summary><ul>" +
-    [
-      "Discover recipes with Surprise me.",
-      "Preview earlier versions in History.",
-      "Sort results by title, date added or last edit.",
-    ]
+    ["Preview earlier versions in History.", "Continue cooking", "Display name"]
       .map((t) => "<li>" + translate(t) + "</li>")
       .join("") +
-    "</ul></details>";
-  const photos = rows.filter((r) => r.image);
-  function feature(row) {
-    const box = el("featured");
-    box.innerHTML =
-      "<div><small>" +
-      translate("From the archive") +
-      "</small><h1>" +
-      esc(row.data.title) +
-      "</h1>" +
-      snippet(row.data.description) +
-      "<div class=row>" +
-      btn(translate("Open recipe"), "read(" + row.id + ")", true) +
-      (rows.length > 1
-        ? "<button id=shuffle>⤨ " + translate("Surprise me") + "</button>"
-        : "") +
-      '</div></div><img alt="" src="' +
-      (row.image ? "/photo/" + row.id + "/" : "/logo.svg") +
-      '" class="' +
-      (row.image ? "cover" : "sprig") +
-      '">';
-    if (el("shuffle"))
-      el("shuffle").onclick = () => {
-        const others = rows.filter((r) => r.id !== row.id);
-        feature(others[Math.floor(Math.random() * others.length)]);
-        el("shuffle").focus({ preventScroll: true });
-      };
-  }
-  const pool = photos.length ? photos : rows;
-  feature(pool[Math.floor(Date.now() / 86400000) % pool.length]);
+    "</ul></details></div></div>";
+  if (active)
+    el("resumeCooking").onclick = async () => {
+      await read(active.id);
+      if (page.name !== "read" || current.id !== active.id) return;
+      el("portions").value = saved.portions;
+      el("options").oninput();
+      guide(saved.step);
+    };
 }
 async function landing() {
   await library(false, true);
@@ -3838,11 +3857,6 @@ async function read(id) {
   if (!(await navigate("read", id))) return;
   current = find(id);
   if (!current) return library();
-  if (!current.draft)
-    sessionStorage.setItem(
-      "recent-" + state.uid,
-      [id, ...recentIds().filter((x) => x !== id)].slice(0, 5).join(","),
-    );
   step = 0;
   const d = current.data;
   app.innerHTML =
@@ -3961,6 +3975,8 @@ function guide(i) {
     exit ? "Start cooking" : "Exit cooking view",
   );
   if (exit) {
+    if (i < 0 && savedCooking()?.id === current.id)
+      localStorage.removeItem(cookingKey());
     delete page.frame;
     replacePage();
     g.hidden = true;
@@ -3968,6 +3984,17 @@ function guide(i) {
     return;
   }
   step = Math.min(i, plan.frames.length - 1);
+  if (!current.draft)
+    localStorage.setItem(
+      cookingKey(),
+      JSON.stringify({
+        id: current.id,
+        version: current.version,
+        step,
+        total: plan.frames.length,
+        portions: val("portions"),
+      }),
+    );
   page.frame = step;
   replacePage();
   g.hidden = false;
@@ -4140,12 +4167,18 @@ function renderPreferences(
   offset,
   sound,
   expiry = state.overrides._timers?.expiry || "keep",
+  name = state.displayName || "",
 ) {
   app.innerHTML =
     "<h1>" +
     translate("Preferences") +
     "</h1><section>" +
     "<label class=prefRow>" +
+    "<span>" +
+    translate("Display name") +
+    "<br><small>" +
+    translate("Optional. Also shown on your recipes.") +
+    "</small></span><input id=displayName maxlength=80></label><label class=prefRow>" +
     translate("Interface language") +
     ' <select id="interfaceLanguage">' +
     languageOptions(state.language, true) +
@@ -4211,6 +4244,7 @@ function renderPreferences(
       feedback("Changes saved");
     };
   }
+  el("displayName").value = name;
   el("interfaceLanguage").onchange = (e) => changeLanguage(e.target.value);
 }
 let pendingVisibility;
@@ -4261,7 +4295,12 @@ function applyLanguage(language) {
   el("logoutButton").textContent = translate("Sign out");
   if (el("interfaceLanguage")) {
     redraw(() =>
-      renderPreferences(val("offset"), el("sound").checked, val("timerExpiry")),
+      renderPreferences(
+        val("offset"),
+        el("sound").checked,
+        val("timerExpiry"),
+        val("displayName"),
+      ),
     );
     el("interfaceLanguage").focus({ preventScroll: true });
   }
@@ -4282,7 +4321,8 @@ let pendingPreferences = null;
 function preferencesChanged() {
   return (
     !!el("interfaceLanguage") &&
-    (val("offset") !== String(state.offset) ||
+    (val("displayName") !== (state.displayName || "") ||
+      val("offset") !== String(state.offset) ||
       val("timerExpiry") !== (state.overrides._timers?.expiry || "keep") ||
       el("sound").checked !== (localStorage.sound !== "off"))
   );
@@ -4338,7 +4378,15 @@ async function persistPreferences() {
     throw Error("Check timer duration and adjustment (±86400 seconds).");
   const raw = field.value;
   const offset = +raw;
-  const result = await post("timer", { offset, expiry: val("timerExpiry") });
+  const name = val("displayName");
+  const result = await post("timer", {
+    offset,
+    expiry: val("timerExpiry"),
+    displayName: name.trim(),
+  });
+  state.displayName = name.trim();
+  if (el("displayName") && val("displayName") === name)
+    el("displayName").value = state.displayName;
   if (el("offset") === field && field.value === raw)
     field.value = String(offset);
   state.offset = offset;

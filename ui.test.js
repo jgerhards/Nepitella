@@ -73,7 +73,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={guide,historyList,copyRecipe,save,categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={savePrefs,guide,historyList,copyRecipe,save,categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -1263,19 +1263,40 @@ test("Reader history opens the selected revision in the editor for maintainers o
   await waitFor(() => d.querySelector("#title")?.value === "Prior");
   assert.equal(w.location.pathname, "/recipes/7/edit/");
 });
-test("Home features visible recipes, remembers visits and rotates suggestions", async (t) => {
+test("Home personalizes latest visible recipes and resumes cooking", async (t) => {
   const { w, d } = await treeFixture(t);
+  w.fixture.offset = 0;
+  await w.api.preferences();
+  d.querySelector("#displayName").value = " Alex ";
+  await w.api.savePrefs();
+  w.fixture.rows[0].data.steps = "Mix. Bake. Serve.";
   w.fixture.rows.push(
-    { id: 9, date: "2026-03-01", data: { title: "Apple" } },
+    {
+      id: 9,
+      date: "2026-03-01",
+      author: "Sam",
+      image: true,
+      data: { title: "Apple", description: "Tart." },
+    },
     { id: 10, draft: true, data: { title: "Secret" } },
   );
   await w.api.read(7);
+  d.querySelector("#portions").value = "3";
+  d.querySelector("#options").oninput();
+  w.api.guide(1);
   await w.api.library(false, true);
-  assert.match(d.querySelector(".homeLists").textContent, /Pear/);
+  assert.match(d.querySelector("#homeContent h1").textContent, /Alex/);
+  assert.match(
+    d.querySelector(".homeEntry").textContent,
+    /Apple.*Tart.*By Sam/,
+  );
   assert.doesNotMatch(d.querySelector("#homeContent").textContent, /Secret/);
-  const before = d.querySelector("#featured h1").textContent;
-  d.querySelector("#shuffle").click();
-  assert.notEqual(d.querySelector("#featured h1").textContent, before);
+  await d.querySelector("#resumeCooking").onclick();
+  assert.equal(d.querySelector("#portions").value, "3");
+  assert.match(d.querySelector("#guided").textContent, /Step 2/);
+  w.fixture.rows[0].version++;
+  await w.api.library(false, true);
+  assert.equal(d.querySelector("#resumeCooking"), null);
   w.fixture.rows = [];
   await w.api.library(false, true);
   assert.doesNotMatch(d.querySelector("#homeContent").textContent, /Pear/);

@@ -217,6 +217,6 @@ Maintainers can open History while viewing or editing a saved recipe. Select an 
 
 ## Cookbook home
 
-Click the sprig to open the cookbook. The featured recipe rotates daily and prefers recipes with photos. Surprise me chooses another visible recipe. Recent visits use recipe IDs stored for this account in the current browser tab. The page also lists recent additions and application highlights.
+Click the sprig for the three latest recipes and update notes. Set an optional display name in Preferences for the greeting and recipe bylines. Leave it empty to omit your name. Guided cooking remembers the latest step and portions for your account in this browser. Return home to resume. Finishing, exiting cooking or changing the recipe ends that shortcut.
 
 Folders and recipes are sorted alphabetically, with recipes above subfolders. Hover over a recipe to preview its description. Managers can add a top-level category from the folder menu. In category management, press Delete after selecting recipes to open the confirmation flow.

@@ -1,5 +1,22 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Good morning": "Guten Morgen",
+  "Good afternoon": "Guten Tag",
+  "Good evening": "Guten Abend",
+  "By ": "Von ",
+  "New in the cookbook": "Neu im Kochbuch",
+  "Continue cooking": "Weiterkochen",
+  Resume: "Fortsetzen",
+  "What’s new": "Neuigkeiten",
+  "Copy a recipe": "Ein Rezept kopieren",
+  "Duplicate any recipe to make a new version or a variation.":
+    "Kopiere ein Rezept und erstelle eine neue Version oder Variante.",
+  "Sort search results": "Suchergebnisse sortieren",
+  "View changelog": "Änderungen anzeigen",
+  "Display name": "Anzeigename",
+  "Optional. Also shown on your recipes.":
+    "Optional. Wird auch bei deinen Rezepten angezeigt.",
+  "Invalid display name.": "Ungültiger Anzeigename.",
   Cornflower: "Kornblume",
   "From the archive": "Aus dem Archiv",
   "Open recipe": "Rezept öffnen",

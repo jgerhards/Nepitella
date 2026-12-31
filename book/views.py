@@ -126,6 +126,7 @@ def serialize(row, user):
         "private": row.private,
         "draft": row.draft,
         "owner": row.owner_id,
+        "author": row.owner.first_name,
         "date": row.created.isoformat(),
         "edited": row.edited.isoformat() if row.edited else None,
         "form": row.form_id,
@@ -220,6 +221,12 @@ def update_timers(request, action, rows):
         if mode not in ("default", "keep", "remove"):
             raise ValueError
         if action == "timer":
+            if "displayName" in data:
+                name = data["displayName"].strip()
+                if len(name) > 80 or not name.isprintable():
+                    return HttpResponse("Invalid display name.", status=400)
+                request.user.first_name = name
+                request.user.save(update_fields=["first_name"])
             pref.offset = offset
             if mode != "default":
                 meta["expiry"] = mode
@@ -307,6 +314,7 @@ def api(r):
                 **catalog(rows, user.is_staff),
                 "terms": list(AmountTerm.objects.order_by("term").values()),
                 "uid": user.pk,
+                "displayName": user.first_name,
                 "ingredients": ingredients(),
                 "canReset": can_reset(r),
                 "staff": user.is_staff,
@@ -321,7 +329,10 @@ def api(r):
                 "language": pref.language,
                 "offset": pref.offset,
                 **timer_state(pref),
-                "rows": [serialize(x, user) for x in rows.order_by("-id")],
+                "rows": [
+                    serialize(x, user)
+                    for x in rows.select_related("owner").order_by("-id")
+                ],
                 "formats": list(Format.objects.values()) if user.is_staff else [],
                 "accounts": list(
                     User.objects.values(
