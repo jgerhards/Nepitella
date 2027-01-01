@@ -2,13 +2,16 @@
 
 ## Priority issues
 
+- [ ] Prepare isolated stable and demo deployments, trusted public HTTPS, external security review and a setup wizard. Keep the existing deployment private.
+- [ ] Collect localized homepage release notes automatically for each development-to-stable merge and enforce coverage for all interface languages.
+
 - [ ] [#47 Redesign category selection in the recipe editor](https://github.com/jgerhards/Nepitella/issues/47). Near-term priority. Make choosing multiple nested paths easier on desktop and mobile.
 
 - [ ] [#27 Local translation service for recipes and selected dictionary terms](https://github.com/jgerhards/Nepitella/issues/27). Include ingredient names and their shopping aliases, falling back to the original name when a translation is missing. Preserve original content, review translations by language and release model memory when idle.
 - [ ] [#20 Support variations, shared steps and simultaneous cooking](https://github.com/jgerhards/Nepitella/issues/20)
 - [ ] [#21 Preserve recipe content when switching templates](https://github.com/jgerhards/Nepitella/issues/21)
 - [ ] [#22 Strengthen sign-in and temporary password handling](https://github.com/jgerhards/Nepitella/issues/22)
-- [ ] [#23 Configure backups and verify restores](https://github.com/jgerhards/Nepitella/issues/23)
+- [ ] [#23 Configure backups and verify restores](https://github.com/jgerhards/Nepitella/issues/23). Extend Management → Backups beyond daily scheduling with retention, status, off-host copies and tested recovery.
 - [ ] [#32 Control recipe visibility with user groups](https://github.com/jgerhards/Nepitella/issues/32). Enforce access consistently for search, direct links, photos and exports.
 
 ## Personal collections

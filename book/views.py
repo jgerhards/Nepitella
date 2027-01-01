@@ -37,8 +37,17 @@ from .catalog import (
     title_taken,
 )
 from .lists import edit_lists, list_data, valid_feature
-from .management_api import can_reset, edit_ingredient, ingredients, reset_demo
-from .models import AmountTerm, Format, Language, Preferences, Recipe, Revision, User
+from .management_api import can_reset, edit_ingredient, ingredients
+from .models import (
+    AmountTerm,
+    BackupSchedule,
+    Format,
+    Language,
+    Preferences,
+    Recipe,
+    Revision,
+    User,
+)
 
 cipher = Fernet(
     base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest())
@@ -331,6 +340,11 @@ def api(r):
                 "displayName": user.first_name,
                 "ingredients": ingredients(),
                 "canReset": can_reset(r),
+                "backupHour": (
+                    BackupSchedule.objects.get_or_create(pk=1)[0].hour
+                    if user.is_staff and user.is_superuser
+                    else None
+                ),
                 "staff": user.is_staff,
                 "manager": manager,
                 "manageLanguages": manage_languages,
@@ -380,7 +394,19 @@ def api(r):
         return ok
     if not user.is_staff:
         raise PermissionDenied
+    if action == "backup_schedule":
+        if not user.is_superuser:
+            raise PermissionDenied
+        hour = r.POST.get("hour")
+        if hour not in {str(n) for n in range(24)}:
+            return HttpResponse("Invalid backup hour.", status=400)
+        BackupSchedule.objects.update_or_create(pk=1, defaults={"hour": int(hour)})
+        return ok
     if action == "demo_reset":
+        if not can_reset(r):
+            raise PermissionDenied
+        from .demo_reset import reset_demo
+
         return reset_demo(r)
     if action == "catalog":
         if not manager:
@@ -703,7 +729,7 @@ def logo(request, vector=False):
 # Only known screens can serve the app shell or be login destinations.
 PAGE_PATH = (
     r"/(?:lists/(?:favorites|to-try|manage|list-[1-9][0-9]{0,14})|preferences|search|drafts|recipes|templates"
-    r"|management(?:/(?:accounts|languages|categories|dictionaries/(?:amounts|ingredients|tags)))?"
+    r"|management(?:/(?:backups|accounts|languages|categories|dictionaries/(?:amounts|ingredients|tags)))?"
     r"|recipes/(?:new|[1-9][0-9]{0,14}(?:/edit)?)"
     r"|templates/(?:new|[1-9][0-9]{0,14}/edit))/"
 )

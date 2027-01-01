@@ -118,3 +118,7 @@ class RecipeList(models.Model):
                 fields=["owner", "name_key"], name="unique_personal_list"
             )
         ]
+
+
+class BackupSchedule(models.Model):
+    hour = models.PositiveSmallIntegerField(default=3)

@@ -12,7 +12,7 @@ services:
       timeout: 3s
       retries: 20
   web:
-    build: .
+    build: {context: ., target: checks}
     environment:
       SECRET_KEY: ephemeral-django-test-key-only-not-for-any-real-installation-0123456789
       HSTS_SECONDS: "31536000"

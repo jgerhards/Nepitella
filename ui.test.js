@@ -74,7 +74,7 @@ function editor(t) {
   };
   w.eval(
     source +
-      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={savePrefs,guide,historyList,copyRecipe,save,categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
+      ";state=window.fixture;post=(...args)=>window.request(...args);window.api={backups,savePrefs,guide,historyList,copyRecipe,save,categories,tagDictionary,showPrompt,saveFormat,copyPrompt,startApp,read,templates,management,preferences,edit,library,dictionary,changeTerm,ingredientItem,ingredientDictionary,resetDemo,calculate,documentData};",
   );
   w.request = async () => w.fixture;
   return w;
@@ -334,6 +334,13 @@ test("Theme changes persist in Preferences and preserve other form edits", async
   assert.equal(
     d.querySelector("#accountMenu [aria-current]").getAttribute("aria-label"),
     "Settings",
+  );
+  const gear = d.querySelector("#accountMenu [aria-current]");
+  gear.click();
+  assert.equal(gear.getAttribute("aria-expanded"), "true");
+  assert.match(
+    readFileSync("base.html", "utf8"),
+    /header #accountMenu \.manageToggle\[aria-current=page\]\{color:white;background:var\(--action\)/,
   );
   scheme.value = "alpine";
   scheme.onchange();
@@ -1688,4 +1695,39 @@ test("Recipe tree lists support hover, repeated toggles, keyboard return and mob
   assert.ok(d.querySelector(".treeContext.listDrill"));
   panel.querySelector(".treeListBack").click();
   assert.ok(panel.hidden);
+});
+
+test("Backup settings are restricted and persist midnight", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.management();
+  assert.doesNotMatch(d.querySelector("#app").textContent, /Backups/);
+  w.fixture.backupHour = 3;
+  await w.api.backups();
+  assert.equal(w.location.pathname, "/management/backups/");
+  assert.equal(
+    d.querySelector("#backupHour").selectedOptions[0].textContent,
+    "03:12",
+  );
+  w.request = async (action, { hour }) => {
+    assert.equal(action, "backup_schedule");
+    assert.equal(hour, "0");
+  };
+  d.querySelector("#backupHour").value = "0";
+  await d.querySelector("#backupSave").onclick();
+  assert.equal(w.fixture.backupHour, 0);
+});
+test("German changelog has a translation for every homepage update", async (t) => {
+  const w = editor(t);
+  w.eval(
+    readFileSync("locale.js", "utf8") +
+      ";german=true;window.translate=translate;",
+  );
+  await w.api.library(false, true);
+  const updates = w.document.querySelector(".updates").textContent;
+  assert.match(updates, /Datensicherungen/);
+  assert.doesNotMatch(
+    updates,
+    /Choose|Preview|Continue|Display name|Sort results|Duplicate|Copy a recipe|changelog|Administrators/,
+  );
 });

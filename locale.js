@@ -1,5 +1,13 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Backups: "Datensicherungen",
+  "Daily backup time (UTC)": "Tägliche Sicherungszeit (UTC)",
+  "Requires the hourly backup job on the server. Saving changes the schedule only.":
+    "Der stündliche Sicherungsdienst auf dem Server ist erforderlich. Beim Speichern wird nur der Zeitplan geändert.",
+  "Administrators can schedule daily backups under Management.":
+    "Administratoren können unter Verwaltung tägliche Datensicherungen planen.",
+  "Choose a featured list in Preferences.":
+    "Wähle in den Einstellungen eine hervorgehobene Liste aus.",
   "Featured list": "Hervorgehobene Liste",
   "My lists": "Meine Listen",
   "Choose a list": "Liste auswählen",

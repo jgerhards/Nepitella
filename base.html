@@ -272,7 +272,7 @@ body:not(.dark,.alpine,.cornflower):has(#homeContent){--paper:#fcf8f3;--mast:#cc
 @media(max-width:1050px){.newsGrid{grid-template-columns:100%;gap:24px}.dashboardColumn{display:contents}.newsGrid .resumeCard{grid-row:2}}
 @media(max-width:550px){#homeContent{padding-top:16px}.homeEntry img{width:32%;aspect-ratio:1}.homeEntry .snippet{font-size:.94rem}}
 #accountMenu .manageToggle{display:grid;place-items:center;min-width:44px}
-#accountMenu [aria-current=page]{color:white;background:var(--action)}
+header #accountMenu .manageToggle[aria-current=page]{color:white;background:var(--action)}
 .readerActions{gap:8px;margin-block:12px}
 .readerActions button{min-height:44px}
 .readerActions .manageToggle{border:1px solid var(--line);border-radius:8px;background:var(--panel)}

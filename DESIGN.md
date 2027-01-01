@@ -63,3 +63,11 @@ Only the management tree binds drag handlers. An assignment can include a source
 Favorites and To try are independent many-to-many relations between Preferences and published recipes. The membership endpoint sets an explicit desired state for the authenticated account. It locks the visible recipe and rejects drafts. Loading intersects both lists with the current visibility policy. Hiding a recipe preserves membership, deletion removes it. No list state belongs in recipe exports, versions or copies.
 
 Custom lists use RecipeList with an owner referencing Preferences and a separate membership table. Routes use stable list IDs so renaming keeps bookmarks valid. Only the authenticated owner's lists are resolved. Serialize list edits on that account's Preferences row and enforce unique normalized names per account in PostgreSQL. Reserve Favorites in both languages and the localized To try names while the default is unnamed. Preferences.to_try_name uses an empty string for localization, a specific name after renaming, and null after deletion. Preferences.featured_list stores a stable list key and is checked against the current account. Deleting a list updates the featured selection in the same transaction. Filter reads and copies to visible published recipes. The demo reset must clear custom lists even for the retained administrator.
+
+## Build profiles and scheduling
+
+Compose selects profile0 by default. Only profile1 includes the reset implementation and archive helper. The checks stage adds tests. Keep ordinary authorized item deletion in the shared application. Use separate projects, volumes, credentials and backup destinations. Never share a demo helper with stable. The server cron job reads only a validated UTC hour from PostgreSQL. Web users cannot supply commands or paths or access backup keys.
+
+## Release notes
+
+For every development-to-stable release, include user-facing changes in the homepage changelog in every supported interface language. Add new interface languages to changelog coverage from their first release onward. Test the rendered translations. Recipe language records alone do not add interface translations.

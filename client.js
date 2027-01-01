@@ -202,6 +202,7 @@ async function post(action, fields = {}) {
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
   const button = [
     "account",
+    "backup_schedule",
     "add_language",
     "format",
     "delete_template",
@@ -288,6 +289,7 @@ const routes = {
   library,
   templates,
   management,
+  backups,
   languages,
   accounts,
   edit,
@@ -302,6 +304,7 @@ const routes = {
 // in the browser history entry, never in the request path.
 const screenPaths = {
   management: "/management/",
+  backups: "/management/backups/",
   accounts: "/management/accounts/",
   languages: "/management/languages/",
   categories: "/management/categories/",
@@ -381,6 +384,8 @@ function routeFor(path) {
 function canOpen({ name, args }) {
   if (name === "management")
     return state.staff && (state.manager || state.manageLanguages);
+  if (name === "backups")
+    return state.staff && Number.isInteger(state.backupHour);
   if (name === "languages") return state.staff && state.manageLanguages;
   if (
     [
@@ -581,6 +586,9 @@ function managementLinks(dropdown = false) {
     (state.manager
       ? btn(translate("Categories"), "categories()") +
         btn(translate("Accounts"), "accounts()")
+      : "") +
+    (Number.isInteger(state.backupHour)
+      ? btn(translate("Backups"), "backups()")
       : "") +
     (state.manageLanguages ? btn(translate("Languages"), "languages()") : "");
   return (
@@ -1087,7 +1095,13 @@ function renderHome() {
     "<details><summary>" +
     translate("View changelog") +
     "</summary><ul>" +
-    ["Preview earlier versions in History.", "Continue cooking", "Display name"]
+    [
+      "Administrators can schedule daily backups under Management.",
+      "Choose a featured list in Preferences.",
+      "Preview earlier versions in History.",
+      "Continue cooking",
+      "Display name",
+    ]
       .map((t) => "<li>" + translate(t) + "</li>")
       .join("") +
     "</ul></details></div></div></div>";
@@ -1737,6 +1751,39 @@ async function changeTerm(id, remove = false) {
   state.terms = data.terms;
   if (page.name === "dictionary") await redraw(dictionary);
   feedback("Changes saved");
+}
+async function backups() {
+  if (!canOpen({ name: "backups" }) || !(await navigate("backups"))) return;
+  app.innerHTML =
+    btn(translate("Management"), "management()") +
+    "<h1>" +
+    translate("Backups") +
+    "</h1><section><label>" +
+    translate("Daily backup time (UTC)") +
+    '<select id="backupHour">' +
+    Array.from(
+      { length: 24 },
+      (_, h) =>
+        '<option value="' +
+        h +
+        '">' +
+        String(h).padStart(2, "0") +
+        ":12</option>",
+    ).join("") +
+    "</select></label><p>" +
+    translate(
+      "Requires the hourly backup job on the server. Saving changes the schedule only.",
+    ) +
+    '</p><button id="backupSave">' +
+    translate("Save changes") +
+    "</button></section>";
+  el("backupHour").value = state.backupHour;
+  el("backupSave").onclick = async () => {
+    const hour = val("backupHour");
+    await post("backup_schedule", { hour });
+    state.backupHour = Number(hour);
+    feedback("Changes saved");
+  };
 }
 async function languages() {
   if (!state.manageLanguages || !(await navigate("languages"))) return;
