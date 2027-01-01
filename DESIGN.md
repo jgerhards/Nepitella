@@ -57,3 +57,7 @@ Recipe.title_key is nullable for drafts. For published names the unique database
 Search sorts filtered results within each type before rendering. The order lives in the same browser history entry as the filters. Missing timestamps sort last, with IDs breaking ties. Migration 0009 leaves pre-existing template dates unknown. New versions carry the original creation timestamp and receive their own edit timestamp.
 
 Only the management tree binds drag handlers. An assignment can include a source path for a move. The server validates every selected version and source membership before replacing that path and adding the destination in one transaction. Other memberships survive. No source path means an additive assignment.
+
+## Personal lists
+
+Favorites and To try are independent many-to-many relations between Preferences and published recipes. The membership endpoint sets an explicit desired state for the authenticated account. It locks the visible recipe and rejects drafts. Loading intersects both lists with the current visibility policy. Hiding a recipe preserves membership, deletion removes it. No list state belongs in recipe exports, versions or copies.

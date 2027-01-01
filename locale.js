@@ -1,5 +1,16 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Lists: "Listen",
+  Favorites: "Favoriten",
+  Favorite: "Favorit",
+  "To try": "Ausprobieren",
+  More: "Mehr",
+  Copy: "Kopieren",
+  Settings: "Einstellungen",
+  "Change password": "Passwort ändern",
+  "Password changes are not available in this demo yet.":
+    "In dieser Demo kannst du dein Passwort noch nicht ändern.",
+  "Invalid list selection.": "Ungültige Listenauswahl.",
   "Good morning": "Guten Morgen",
   "Good afternoon": "Guten Tag",
   "Good evening": "Guten Abend",

@@ -14,9 +14,7 @@
 ## Personal collections
 
 - [ ] Let users create their own named recipe groups, such as “Spanish night” with sangria and paella. Allow an optional group description. Explore adding extra ingredients directly to a group, such as ice for the drinks. Decide separately whether users can share or publish groups. Keep these separate from shared categories.
-- [ ] Give each user a “Want to try” list separate from favorites.
-
-- [ ] Let each user mark and unmark favorite recipes and browse their favorites.
+- [ ] Let users create, name and manage custom personal lists alongside Favorites and To try.
 
 ## Recipe authoring and discovery
 
@@ -29,6 +27,8 @@
 - [ ] Support named subsections within a single Instructions field. Preserve step order and subsection headings in the editor, recipe view and guided cooking.
 
 ## Accounts and operations
+
+- [ ] Implement authenticated password changes from Settings, replacing the demo notice. Verify the current password and test session handling.
 
 - [ ] Distinguish full visitors from restricted visitors who can only see recipes explicitly shared with them. Cover all access paths in [#32](https://github.com/jgerhards/Nepitella/issues/32). Decide separately whether to support share links.
 - [ ] Deactivate and reactivate accounts. Block sign-in and existing sessions while inactive, then restore access with favorites, lists and preferences intact.
