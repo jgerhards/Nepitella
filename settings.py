@@ -78,3 +78,7 @@ if os.getenv("BREACHED_PASSWORD_FILE"):
         raise ValueError("Invalid local breached password index")
     BREACHED_DIGESTS = frozenset(item.lower() for item in blocked)
     del blocked
+
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 80
+DATA_UPLOAD_MAX_NUMBER_FILES = 1
+FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024

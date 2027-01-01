@@ -1,5 +1,12 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Check the submitted fields and sizes.":
+    "Prüfe die eingegebenen Felder und ihre Länge.",
+  "Conflicting change. Refresh and retry.":
+    "Änderungskonflikt. Lade die Seite neu und versuche es erneut.",
+  "Ingredient dictionary limit reached.": "Das Zutatenwörterbuch ist voll.",
+  "History exceeds the display limit.":
+    "Der Versionsverlauf ist für die Anzeige zu groß.",
   "Active sessions": "Aktive Sitzungen",
   "Last active": "Zuletzt aktiv",
   "This session": "Diese Sitzung",

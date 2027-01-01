@@ -12,11 +12,110 @@ const el = (id) => document.getElementById(id),
 const btn = (label, fn, primary = false) =>
   '<button class="' +
   (primary ? "primary" : "") +
-  '" onclick="' +
+  '" data-action="' +
   esc(fn) +
   '">' +
   esc(label) +
   "</button>";
+// Data attributes identify a fixed set of commands. No code is parsed from markup.
+function runButton(button) {
+  const [key, arg, flag, slot] = button.dataset.action.split(":");
+  const direct = {
+    dictionary,
+    ingredientDictionary,
+    tagDictionary,
+    categories,
+    accounts,
+    backups,
+    languages,
+    edit,
+    templates,
+    resetDemo,
+    management,
+    addLanguage,
+    account,
+    addField,
+    library,
+    showPrompt,
+    saveFormat,
+    toggleLayout,
+    historyList,
+    addIngredient,
+    validate,
+    exitEditor,
+    cancelExit,
+    savePrefs,
+    exportResults: () => download(results),
+    closeAccount: () => el("account").replaceChildren(),
+    newTemplate: () => openTemplate(""),
+    copyPrompt: () => copyPrompt(val("form")),
+    saveDraft: () => save(false),
+    publish: () => save(true),
+    exportDraft: () => download(documentData()),
+    keepDraft: () => finishExit(true),
+    discardDraft: () => finishExit(false),
+    newList: () => listDialog("create_list"),
+    awake: () => awake(button),
+    copyRecipe: () => copyRecipe(current),
+    exportRecipe: () => download(current),
+    previousStep: () => guide(Math.max(0, step - 1)),
+    endGuide: () => guide(-1),
+    nextStep: () => guide(step + 1),
+    undo: () => restoreEdit(-1),
+    redo: () => restoreEdit(1),
+    cook: () => guide(el("guided").hidden ? 0 : -1),
+  };
+  if (arg === undefined && Object.hasOwn(direct, key)) return direct[key]();
+  if (key === "focus" && /^(title|ingredients|base|section\d+)$/.test(arg))
+    return (arg.startsWith("section") ? writingTarget(arg) : el(arg))?.focus();
+  if (key === "insertTimer" && /^section\d+$/.test(arg))
+    return insertTimer(arg);
+  if (!/^\d{1,15}$/.test(arg)) return;
+  if (key === "timer" && /^\d+$/.test(flag) && /^\d+$/.test(slot))
+    return timer(+arg, +flag, +slot);
+  const numbered = {
+    templates,
+    saveIngredient,
+    ingredientDictionary,
+    dictionary,
+    changeTerm,
+    account,
+    saveAccount,
+    deleteTemplate,
+    edit,
+    read,
+    deleteDraft,
+  };
+  if (Object.hasOwn(numbered, key))
+    return flag === "true" ? numbered[key](+arg, true) : numbered[key](+arg);
+}
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-action],[data-format],.fieldInfo");
+  if (!target) return;
+  if (target.matches(".fieldInfo")) return showFieldInfo(target);
+  if (target.dataset.format)
+    return formatSelection(
+      writingTarget(target.dataset.target),
+      target.dataset.format,
+    );
+  return runButton(target);
+});
+document.addEventListener("mousedown", (e) => {
+  if (e.target.closest("[data-format]")) e.preventDefault();
+});
+for (const type of ["focusin", "mouseover", "focusout", "mouseout", "keydown"])
+  document.addEventListener(type, (e) => {
+    if (!e.target.matches?.(".fieldInfo")) return;
+    if (type === "focusin" || type === "mouseover") showFieldInfo(e.target);
+    else if (type !== "keydown" || e.key === "Escape") hideFieldInfo();
+  });
+document.addEventListener("change", (e) => {
+  if (e.target.id === "templateChoice") openTemplate(e.target.value);
+});
+el("homeButton")?.addEventListener("click", () => landing());
+el("alert")?.addEventListener("click", (e) => {
+  e.currentTarget.textContent = "";
+});
 const input = (id, label, value = "", type = "text") =>
   "<label>" +
   esc(label) +
@@ -94,11 +193,11 @@ function formatBar(id) {
         label +
         '" title="' +
         label +
-        '" onmousedown="event.preventDefault()" onclick="formatSelection(writingTarget(\'' +
-        id +
-        "'),'" +
+        '" data-format="' +
         key +
-        "')\"><" +
+        '" data-target="' +
+        esc(id) +
+        '"><' +
         style.tag +
         ">" +
         key.toUpperCase() +
@@ -164,7 +263,7 @@ function fieldTitle(row) {
     esc(row.name) +
     ' <button type="button" class="fieldInfo" aria-label="' +
     esc(message) +
-    '" onfocus="showFieldInfo(this)" onmouseenter="showFieldInfo(this)" onmouseleave="hideFieldInfo()" onblur="hideFieldInfo()" onclick="showFieldInfo(this)" onkeydown="if(event.key===\'Escape\')hideFieldInfo()">i</button>'
+    '">i</button>'
   );
 }
 function hideFieldInfo() {
@@ -570,9 +669,9 @@ function download(data, name = "nepitella.json") {
 const find = (id) => state.rows.find((x) => x.id === id);
 function managementLinks(dropdown = false) {
   const links =
-    btn(translate("Amounts"), "dictionary()") +
-    btn(translate("Ingredients"), "ingredientDictionary()") +
-    btn(translate("Tags"), "tagDictionary()");
+    btn(translate("Amounts"), "dictionary") +
+    btn(translate("Ingredients"), "ingredientDictionary") +
+    btn(translate("Tags"), "tagDictionary");
   const dictionaries = dropdown
     ? '<div class=dictGroup><button class=dictToggle aria-expanded="false" aria-controls="dictChoices">' +
       translate("Dictionaries") +
@@ -588,13 +687,13 @@ function managementLinks(dropdown = false) {
       "</div></section>";
   const general =
     (state.manager
-      ? btn(translate("Categories"), "categories()") +
-        btn(translate("Accounts"), "accounts()")
+      ? btn(translate("Categories"), "categories") +
+        btn(translate("Accounts"), "accounts")
       : "") +
     (Number.isInteger(state.backupHour)
-      ? btn(translate("Backups"), "backups()")
+      ? btn(translate("Backups"), "backups")
       : "") +
-    (state.manageLanguages ? btn(translate("Languages"), "languages()") : "");
+    (state.manageLanguages ? btn(translate("Languages"), "languages") : "");
   return (
     (dropdown
       ? general
@@ -816,7 +915,7 @@ function securityDialog(enroll = false) {
           translate(
             "Scan or enter this key in your authenticator within five minutes. Other sessions will end.",
           ) +
-          '</p><img width="200" alt="QR"><p style="overflow-wrap:anywhere"></p>' +
+          '</p><img width="200" alt="QR"><p class=wrapKey></p>' +
           field("securityCode", "Authenticator code", "one-time-code");
         box.querySelector("img").src = "data:image/png;base64," + result.qr;
         box.querySelector("p:last-of-type").textContent = result.manual;
@@ -1229,9 +1328,9 @@ function renderHome() {
         )
       : "";
     return (
-      '<button class=homeEntry onclick="read(' +
+      '<button class=homeEntry data-action="read:' +
       r.id +
-      ')">' +
+      '">' +
       (r.image ? '<img alt="" src="/photo/' + r.id + '/">' : "") +
       "<span><strong>" +
       esc(r.data.title) +
@@ -1262,7 +1361,7 @@ function renderHome() {
     (rows.length
       ? rows.slice(0, 3).map(entry).join("")
       : translate("Your cookbook is empty") +
-        (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "")) +
+        (state.staff ? btn(translate("+ New recipe"), "edit", true) : "")) +
     "</div>" +
     "</div><div class=dashboardColumn>" +
     (active
@@ -1404,19 +1503,19 @@ async function library(
         "</select></label>"
       : "";
   app.innerHTML =
-    '<div class=row><h1 style="margin-right:auto">' +
+    "<div class=row><h1 class=pushRight>" +
     (listMode
       ? esc(state.listNames?.[mode] ?? translate(title))
       : translate(title)) +
     "</h1>" +
     (state.staff && !global && !drafts && !listMode
       ? onlyTemplates
-        ? btn(translate("+ New template"), "templates()", true)
-        : btn(translate("+ New recipe"), "edit()", true)
+        ? btn(translate("+ New template"), "templates", true)
+        : btn(translate("+ New recipe"), "edit", true)
       : "") +
     (global || onlyTemplates
       ? ""
-      : btn(translate("Export results"), "download(results)")) +
+      : btn(translate("Export results"), "exportResults")) +
     "</div>" +
     (global
       ? ""
@@ -1621,7 +1720,7 @@ function search() {
               esc(f.name) +
               "</h2>" +
               snippet(f.description) +
-              btn(translate("View"), "templates(" + f.id + ")") +
+              btn(translate("View"), "templates:" + f.id) +
               "</section>",
           )
           .join(""),
@@ -1649,9 +1748,9 @@ function cards(results) {
   return results
     .map(
       (x) =>
-        '<article onclick="read(' +
+        '<article data-action="read:' +
         x.id +
-        ')">' +
+        '">' +
         (x.image ? '<img src="/photo/' + x.id + '/">' : "") +
         "<small>" +
         categoryText(x.data) +
@@ -1665,11 +1764,8 @@ function cards(results) {
         (x.private ? translate(" · Private") : "") +
         editStamp(x) +
         (x.draft
-          ? '<div style="margin-top:16px">' +
-            btn(
-              translate("Delete draft"),
-              "event.stopPropagation();deleteDraft(" + x.id + ")",
-            ) +
+          ? "<div class=topSpace>" +
+            btn(translate("Delete draft"), "deleteDraft:" + x.id) +
             "</div>"
           : "") +
         "</article>",
@@ -1720,7 +1816,7 @@ async function management() {
       ? "<section><h2>" +
         translate("Demo") +
         "</h2>" +
-        btn(translate("Reset all"), "resetDemo()") +
+        btn(translate("Reset all"), "resetDemo") +
         "</section>"
       : "");
 }
@@ -1815,7 +1911,7 @@ async function ingredientDictionary(id) {
   if (!state.manager || !(await navigate("ingredientDictionary"))) return;
   const row = state.ingredients.find((x) => x.id === id) || {};
   app.innerHTML =
-    btn(translate("Management"), "management()") +
+    btn(translate("Management"), "management") +
     "<h1>" +
     translate("Ingredient dictionary") +
     "</h1><section>" +
@@ -1850,10 +1946,10 @@ async function ingredientDictionary(id) {
     "</select></label>" +
     btn(
       translate(row.id ? "Save" : "Add"),
-      "saveIngredient(" + (row.id || 0) + ")",
+      "saveIngredient:" + (row.id || 0),
       true,
     ) +
-    (row.id ? btn(translate("Cancel"), "ingredientDictionary()") : "") +
+    (row.id ? btn(translate("Cancel"), "ingredientDictionary") : "") +
     "</section>" +
     dictionaryControls();
   dictionaryList(
@@ -1868,8 +1964,8 @@ async function ingredientDictionary(id) {
       " · " +
       esc(entry.unit) +
       " " +
-      btn(translate("Edit"), "ingredientDictionary(" + entry.id + ")") +
-      btn(translate("Remove"), "saveIngredient(" + entry.id + ",true)") +
+      btn(translate("Edit"), "ingredientDictionary:" + entry.id) +
+      btn(translate("Remove"), "saveIngredient:" + entry.id + ":true") +
       "</div>",
   );
 }
@@ -1891,7 +1987,7 @@ async function dictionary(id) {
   if (!state.manager || !(await navigate("dictionary", id))) return;
   const row = state.terms.find((t) => t.id === id) || {};
   app.innerHTML =
-    btn(translate("Management"), "management()") +
+    btn(translate("Management"), "management") +
     "<h1>" +
     translate("Amount dictionary") +
     "</h1><section class=termEditor><div class=grid>" +
@@ -1907,10 +2003,10 @@ async function dictionary(id) {
     "</div><small id=termHint></small><div class=row>" +
     btn(
       translate(row.id ? "Save" : "Add"),
-      "changeTerm(" + (row.id || 0) + ")",
+      "changeTerm:" + (row.id || 0),
       true,
     ) +
-    (row.id ? btn(translate("Cancel"), "dictionary()") : "") +
+    (row.id ? btn(translate("Cancel"), "dictionary") : "") +
     "</div></section>" +
     dictionaryControls();
   el("pattern").onchange = () => {
@@ -1933,8 +2029,8 @@ async function dictionary(id) {
       (t.plural ? " → " + esc(t.plural) : "") +
       "</strong>" +
       (t.pattern ? " (Regex)" : "") +
-      btn(translate("Edit"), "dictionary(" + t.id + ")") +
-      btn(translate("Remove"), "changeTerm(" + t.id + ",true)") +
+      btn(translate("Edit"), "dictionary:" + t.id) +
+      btn(translate("Remove"), "changeTerm:" + t.id + ":true") +
       "</div>",
   );
 }
@@ -1960,7 +2056,7 @@ async function changeTerm(id, remove = false) {
 async function backups() {
   if (!canOpen({ name: "backups" }) || !(await navigate("backups"))) return;
   app.innerHTML =
-    btn(translate("Management"), "management()") +
+    btn(translate("Management"), "management") +
     "<h1>" +
     translate("Backups") +
     "</h1><section><label>" +
@@ -1993,7 +2089,7 @@ async function backups() {
 async function languages() {
   if (!state.manageLanguages || !(await navigate("languages"))) return;
   app.innerHTML =
-    btn(translate("Management"), "management()") +
+    btn(translate("Management"), "management") +
     "<h1>" +
     translate("Languages") +
     "</h1><section><ul>" +
@@ -2007,7 +2103,7 @@ async function languages() {
     "</p>" +
     input("languageName", translate("Language name")) +
     input("languageCode", translate("Two-letter code")) +
-    btn(translate("Add language"), "addLanguage()", true) +
+    btn(translate("Add language"), "addLanguage", true) +
     "</section>";
 }
 async function addLanguage() {
@@ -2045,7 +2141,7 @@ function languageOptions(selected, interfaceMode = false) {
 async function accounts() {
   if (!state.manager || !(await navigate("accounts"))) return;
   app.innerHTML =
-    btn(translate("Management"), "management()") +
+    btn(translate("Management"), "management") +
     "<h1>" +
     translate("Accounts") +
     "</h1><section>" +
@@ -2058,14 +2154,14 @@ async function accounts() {
           (a.is_staff ? translate("Maintainer") : translate("Visitor")) +
           " · " +
           (a.is_active ? translate("Active") : translate("Inactive")) +
-          btn(translate("View"), "account(" + a.id + ",true)") +
+          btn(translate("View"), "account:" + a.id + ":true") +
           (a.is_superuser || a.id === state.uid
             ? ""
-            : btn(translate("Edit"), "account(" + a.id + ")")) +
+            : btn(translate("Edit"), "account:" + a.id)) +
           "</p>",
       )
       .join("") +
-    btn(translate("Create account"), "account()", true) +
+    btn(translate("Create account"), "account", true) +
     "<div id=account></div></section>";
 }
 function account(id, readOnly = false) {
@@ -2116,13 +2212,8 @@ function account(id, readOnly = false) {
       a.is_superuser || a.preferences__review,
     ) +
     "</fieldset>" +
-    (readOnly
-      ? ""
-      : btn(translate("Save"), "saveAccount(" + (id || 0) + ")", true)) +
-    btn(
-      readOnly ? translate("Close") : translate("Cancel"),
-      "el('account').replaceChildren()",
-    );
+    (readOnly ? "" : btn(translate("Save"), "saveAccount:" + (id || 0), true)) +
+    btn(readOnly ? translate("Close") : translate("Cancel"), "closeAccount");
 }
 async function saveAccount(id) {
   await post("account", {
@@ -2225,12 +2316,12 @@ function templatePanel() {
   return (
     '<div class=row><select aria-label="' +
     translate("Select template") +
-    '" id=templateChoice onchange="openTemplate(this.value)"><option value="">' +
+    '" id=templateChoice><option value="">' +
     translate("New template") +
     "</option>" +
     templateOptions() +
     "</select>" +
-    btn(translate("+ New template"), 'openTemplate("")') +
+    btn(translate("+ New template"), "newTemplate") +
     "</div><div id=templateEditor></div>"
   );
 }
@@ -2281,14 +2372,14 @@ async function openTemplate(id) {
   el("templateEditor").innerHTML =
     input("name", translate("Template name"), f?.name) +
     area("templateDescription", translate("Description"), f?.description) +
-    '<div id=templateRows></div><div class=row style="margin-top:16px">' +
-    btn(translate("+ Add field"), "addField()") +
-    btn(translate("Cancel"), "library()") +
+    '<div id=templateRows></div><div class="row topSpace">' +
+    btn(translate("+ Add field"), "addField") +
+    btn(translate("Cancel"), "library") +
     "<span id=versionActions></span></div>";
   schema(id).forEach(addField);
   editor.insertAdjacentHTML(
     "beforeend",
-    btn(translate("Show prompt"), "showPrompt()"),
+    btn(translate("Show prompt"), "showPrompt"),
   );
   versionActions(f);
   editor.dataset.initial = templateSnapshot();
@@ -2298,12 +2389,9 @@ function versionActions(f) {
   el("versionActions").innerHTML =
     btn(
       f ? translate("Save new version") : translate("Create template"),
-      "saveFormat()",
+      "saveFormat",
       true,
-    ) +
-    (f
-      ? btn(translate("Delete template"), "deleteTemplate(" + f.id + ")")
-      : "");
+    ) + (f ? btn(translate("Delete template"), "deleteTemplate:" + f.id) : "");
 }
 let dragged;
 function addField(field = { name: "", type: "text", description: "" }) {
@@ -2950,7 +3038,7 @@ function drawSections(d = {}) {
         "</h2>" +
         formatBar(key) +
         (isInstruction(row)
-          ? btn("◷ " + translate("Insert timer"), "insertTimer('" + key + "')")
+          ? btn("◷ " + translate("Insert timer"), "insertTimer:" + key)
           : "") +
         area(key, "", row.value ?? fallback) +
         "</div>"
@@ -3609,8 +3697,8 @@ async function edit(id, folder = "", copy = null) {
       "<section><h2>" +
       translate("Create a template first") +
       "</h2>" +
-      btn(translate("+ New template"), "templates()", true) +
-      btn(translate("Cancel"), "library()") +
+      btn(translate("+ New template"), "templates", true) +
+      btn(translate("Cancel"), "library") +
       "</section>";
     return;
   }
@@ -3627,8 +3715,8 @@ async function edit(id, folder = "", copy = null) {
     "<h1>" +
     (id ? translate("Edit recipe") : translate("New recipe")) +
     "</h1><div class=row>" +
-    btn(translate("Layout"), "toggleLayout()") +
-    (state.staff && id ? btn(translate("History"), "historyList()") : "") +
+    btn(translate("Layout"), "toggleLayout") +
+    (state.staff && id ? btn(translate("History"), "historyList") : "") +
     check("private", translate("Private"), current.private) +
     "<select id=form>" +
     ((id || copy) && !current.form
@@ -3636,7 +3724,7 @@ async function edit(id, folder = "", copy = null) {
       : "") +
     templateOptions(current.form) +
     "</select>" +
-    btn(translate("Copy transcription prompt"), "copyPrompt(val('form'))") +
+    btn(translate("Copy transcription prompt"), "copyPrompt") +
     "</div><section>" +
     input("title", translate("Title"), d.title) +
     area("description", translate("Description"), d.description) +
@@ -3659,7 +3747,7 @@ async function edit(id, folder = "", copy = null) {
     (localStorage.split === "yes" ? "split" : "") +
     '"><section id="ingredientPanel" class="ingredientPanel"><h2></h2>' +
     '<datalist id=ingredientNames></datalist><ul class="ingredients" tabindex="-1" id="ingredients"></ul>' +
-    btn(translate("+ Add ingredient"), "addIngredient()") +
+    btn(translate("+ Add ingredient"), "addIngredient") +
     "<p><small>" +
     translate("Leave quantity blank to use the amounts in the steps.") +
     "</small></p><h3>" +
@@ -3684,22 +3772,22 @@ async function edit(id, folder = "", copy = null) {
     area("translations", translate("Manual translations"), d.translations) +
     formatBar("extras") +
     area("extras", translate("Additional sections"), d.extras) +
-    '</details><div id=issues></div><div class="row bar"><button id=undoRecipe onclick="restoreEdit(-1)">' +
+    '</details><div id=issues></div><div class="row bar"><button id=undoRecipe data-action="undo">' +
     translate("↶ Undo") +
-    '</button><button id=redoRecipe onclick="restoreEdit(1)">' +
+    '</button><button id=redoRecipe data-action="redo">' +
     translate("↷ Redo") +
     "</button><span id=status></span>" +
-    btn(translate("Check"), "validate()") +
-    btn(translate("Save draft"), "save(false)") +
-    btn(translate("Publish"), "save(true)", true) +
-    btn(translate("Export"), "download(documentData())") +
-    btn(translate("Exit editor"), "exitEditor()") +
+    btn(translate("Check"), "validate") +
+    btn(translate("Save draft"), "saveDraft") +
+    btn(translate("Publish"), "publish", true) +
+    btn(translate("Export"), "exportDraft") +
+    btn(translate("Exit editor"), "exitEditor") +
     '</div><dialog id="exitDialog" aria-labelledby="exitTitle"><h2 id="exitTitle">' +
     translate("Save as a draft?") +
     "</h2><p></p><div class=row>" +
-    btn(translate("Yes, save draft"), "finishExit(true)", true) +
-    btn(translate("No, discard and delete draft"), "finishExit(false)") +
-    btn(translate("Cancel"), "cancelExit()") +
+    btn(translate("Yes, save draft"), "keepDraft", true) +
+    btn(translate("No, discard and delete draft"), "discardDraft") +
+    btn(translate("Cancel"), "cancelExit") +
     "</div></dialog>";
   drawPlacements();
   setupTags();
@@ -3860,17 +3948,8 @@ function validate() {
   ])
     el(k).classList.toggle("warn", problems.includes(k));
   el("issues").innerHTML =
-    problems
-      .map((k) =>
-        btn(
-          translate("Check ") + k,
-          (k.startsWith("section") ? "writingTarget" : "el") +
-            "('" +
-            k +
-            "').focus()",
-        ),
-      )
-      .join("") || translate("Checks passed");
+    problems.map((k) => btn(translate("Check ") + k, "focus:" + k)).join("") ||
+    translate("Checks passed");
   return problems.length === 0;
 }
 async function save(publish) {
@@ -3975,7 +4054,16 @@ function unitSource() {
     const patterns = [];
     for (const entry of terms || []) {
       if (entry.pattern) {
-        patterns.push("(?:" + entry.term + ")");
+        // Old imports predate server-side restrictions. Only allow simple unit alternatives.
+        if (
+          entry.term.length <= 60 &&
+          entry.term.split("|").length <= 12 &&
+          (entry.term.match(/\?/g) || []).length <= 6 &&
+          entry.term
+            .split("|")
+            .every((part) => /^(?:\p{L}\??|[ -])+$/u.test(part))
+        )
+          patterns.push("(?:" + entry.term + ")");
         continue;
       }
       for (const form of [entry.term, entry.plural].filter(Boolean)) {
@@ -4284,10 +4372,10 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
 }
 function renderListManager() {
   app.innerHTML =
-    '<div class=row><h1 style="margin-right:auto">' +
+    "<div class=row><h1 class=pushRight>" +
     translate("Manage lists") +
     "</h1>" +
-    btn(translate("Add new"), "listDialog('create_list')", true) +
+    btn(translate("Add new"), "newList", true) +
     "</div><div id=listRows></div>";
   for (const [key, title] of listEntries()) {
     const row = document.createElement("div");
@@ -4444,19 +4532,19 @@ async function read(id) {
       ? "<p class=recipeDescription>" + esc(d.description) + "</p>"
       : "") +
     '<div class="row readerActions">' +
-    btn(translate("Layout"), "toggleLayout()") +
-    btn(translate("Keep awake"), "awake(this)") +
-    "<button id=cookingToggle class=primary onclick=\"guide(el('guided').hidden?0:-1)\">" +
+    btn(translate("Layout"), "toggleLayout") +
+    btn(translate("Keep awake"), "awake") +
+    '<button id=cookingToggle class=primary data-action="cook">' +
     translate("Start cooking") +
     "</button>" +
     readerMenu(
       "more",
       "More",
       (state.staff
-        ? btn(translate("Edit"), "edit(" + id + ")") +
-          btn(translate("Copy"), "copyRecipe(current)") +
-          btn(translate("History"), "historyList()")
-        : "") + btn(translate("Export"), "download(current)"),
+        ? btn(translate("Edit"), "edit:" + id) +
+          btn(translate("Copy"), "copyRecipe") +
+          btn(translate("History"), "historyList")
+        : "") + btn(translate("Export"), "exportRecipe"),
     ) +
     (current.draft
       ? ""
@@ -4498,7 +4586,7 @@ async function read(id) {
     String(d.links || "")
       .split(",")
       .map((x) =>
-        find(+x) ? btn(find(+x).data.title, "read(" + Number(x) + ")") : "",
+        find(+x) ? btn(find(+x).data.title, "read:" + Number(x)) : "",
       )
       .join("") +
     "</section></div><div id=guided hidden></div>";
@@ -4543,10 +4631,7 @@ function stepText(s) {
     if (!seconds) return token;
     buttons +=
       " " +
-      btn(
-        "◷ " + label,
-        "timer(" + s.index + "," + seconds + "," + ordinal++ + ")",
-      );
+      btn("◷ " + label, "timer:" + s.index + ":" + seconds + ":" + ordinal++);
     return label;
   });
   return fmt(text) + buttons;
@@ -4594,11 +4679,11 @@ function guide(i) {
     "</p>" +
     fmt(current.data.comments) +
     '</section><div class="row bar">' +
-    btn("←", "guide(Math.max(0,step-1))") +
-    btn(translate("All steps"), "guide(-1)") +
+    btn("←", "previousStep") +
+    btn(translate("All steps"), "endGuide") +
     btn(
       step === plan.frames.length - 1 ? translate("Finish") : "→",
-      step === plan.frames.length - 1 ? "guide(-1)" : "guide(step+1)",
+      step === plan.frames.length - 1 ? "endGuide" : "nextStep",
       true,
     ) +
     "</div>";
@@ -4817,7 +4902,7 @@ function renderPreferences(
     ) +
     expiryOptions(expiry) +
     check("sound", translate("Timer sound"), sound) +
-    btn(translate("Save"), "savePrefs()", true) +
+    btn(translate("Save"), "savePrefs", true) +
     "</section>";
   window.applyAppearance();
   for (const key of ["showOthers", "hideOwn"]) {

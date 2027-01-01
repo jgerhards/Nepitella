@@ -2,9 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { JSDOM } = require("jsdom");
-const appearance = readFileSync("base.html", "utf8")
-  .split("<script>")[1]
-  .split("</script>")[0];
+const appearance = readFileSync("appearance.js", "utf8");
 const source =
   appearance +
   "\n" +
@@ -339,7 +337,7 @@ test("Theme changes persist in Preferences and preserve other form edits", async
   gear.click();
   assert.equal(gear.getAttribute("aria-expanded"), "true");
   assert.match(
-    readFileSync("base.html", "utf8"),
+    readFileSync("app.css", "utf8"),
     /header #accountMenu \.manageToggle\[aria-current=page\]\{color:white;background:var\(--action\)/,
   );
   scheme.value = "alpine";
@@ -413,9 +411,7 @@ test("Only Preferences controls visibility and list creation is scoped", async (
 });
 
 test("Filled buttons keep white text in both themes, including dialog confirmations", () => {
-  const css = readFileSync("base.html", "utf8")
-    .split("<style>")[1]
-    .split("</style>")[0];
+  const css = readFileSync("app.css", "utf8");
   const dom = new JSDOM(
     "<style>" +
       css +
@@ -1115,11 +1111,11 @@ test("Copy from tree opens a separate untitled recipe with the same content and 
 test("Copy is available in the reader but not the editor", async (t) => {
   const { w, d } = await treeFixture(t);
   await w.api.read(7);
-  assert.ok(d.querySelector('button[onclick="copyRecipe(current)"]'));
+  assert.ok(d.querySelector('button[data-action="copyRecipe"]'));
   assert.equal(d.querySelector("#folders"), null);
   await w.api.copyRecipe(w.fixture.rows[0]);
   assert.equal(d.querySelector("#title").value, "");
-  assert.equal(d.querySelector('button[onclick*="copyRecipe"]'), null);
+  assert.equal(d.querySelector('button[data-action*="copyRecipe"]'), null);
   assert.equal(d.querySelector("#folders"), null);
 });
 test("Search displays a localized edit timestamp only when known", async (t) => {
@@ -1232,7 +1228,7 @@ test("Reader toggles cooking and editor history previews without overwriting", a
   const { w, d } = await treeFixture(t);
   w.fixture.rows[0].data.steps = "Mix well.";
   await w.api.read(7);
-  assert.ok(d.querySelector('[onclick="historyList()"]'));
+  assert.ok(d.querySelector('[data-action="historyList"]'));
   w.api.guide(0);
   assert.equal(
     d.querySelector("#cookingToggle").textContent,
@@ -1241,7 +1237,7 @@ test("Reader toggles cooking and editor history previews without overwriting", a
   w.api.guide(-1);
   assert.equal(d.querySelector("#cookingToggle").textContent, "Start cooking");
   await w.api.edit(7);
-  assert.ok(d.querySelector('[onclick="historyList()"]'));
+  assert.ok(d.querySelector('[data-action="historyList"]'));
   w.request = async () => ({
     versions: [{ title: "Old <img>", steps: "Bake." }],
   });
@@ -1261,7 +1257,7 @@ test("Reader history opens the selected revision in the editor for maintainers o
   const { w, d } = await treeFixture(t);
   w.fixture.staff = false;
   await w.api.read(7);
-  assert.equal(d.querySelector('[onclick="historyList()"]'), null);
+  assert.equal(d.querySelector('[data-action="historyList"]'), null);
   w.fixture.staff = true;
   await w.api.read(7);
   w.request = async () => ({ versions: [{ title: "Prior" }] });
@@ -1783,4 +1779,35 @@ test("Settings show current session and replace codes only after verification", 
   assert.equal(d.querySelector("dialog pre"), null);
   await d.querySelector("dialog form").onsubmit({ preventDefault() {} });
   assert.equal(d.querySelector("dialog pre").textContent, "sample-code");
+});
+
+test("Strict CSP actions open recipes and keep user markup inert", async (t) => {
+  const { w, d } = await treeFixture(t);
+  const recipe = w.fixture.rows[0];
+  recipe.data.title = '<em id="untrusted">Pear</em>';
+  recipe.data.comments = '**fruit** <span id="unsafe">test</span>';
+  await w.api.library();
+  const entry = d.querySelector('article[data-action="read:7"]');
+  assert.ok(entry);
+  assert.equal(d.querySelector("#untrusted"), null);
+  entry.querySelector("h2").click();
+  await waitFor(() => d.querySelector("#cookingToggle"));
+  assert.equal(
+    d.querySelector("#unsafe,#untrusted,[onclick],[onchange]"),
+    null,
+  );
+  d.querySelector('[data-action="toggleLayout"]').click();
+  assert.ok(d.querySelector("#layout").classList.contains("split"));
+});
+test("Editor toolbar uses delegated formatting and undo actions", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.edit();
+  const field = d.querySelector("#comments");
+  field.value = "hello";
+  field.setSelectionRange(0, 5);
+  d.querySelector('[data-target="comments"][data-format="b"]').click();
+  assert.equal(field.value, "**hello**");
+  assert.equal(d.querySelector("[onclick],[onmousedown],[onfocus]"), null);
+  assert.equal(d.querySelector("#undoRecipe").dataset.action, "undo");
 });

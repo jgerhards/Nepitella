@@ -197,6 +197,81 @@ class ControlTests(TestCase):
         self.verify(self.other)
         self.assertEqual(self.api("backup_schedule", hour=5).status_code, 403)
 
+    def test_browser_policy_and_assets(self):
+        for url in ("/", "/login/"):
+            response = self.client.get(url, secure=True)
+            self.assertNotIn("unsafe-inline", response["Content-Security-Policy"])
+            self.assertNotIn("unsafe-eval", response["Content-Security-Policy"])
+            self.assertNotRegex(
+                response.content.decode(), r"(?i)\son\w+=|<script>|\sstyle="
+            )
+        for file in ("appearance.js", "app.css", "locale.js", "client.js"):
+            response = self.client.get("/assets/" + file, secure=True)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+            self.assertTrue(b"".join(response.streaming_content))
+        self.assertEqual(
+            self.client.get("/assets/settings.py", secure=True).status_code, 404
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/", secure=True, CONTENT_LENGTH="9000001"
+            ).status_code,
+            413,
+        )
+
+    def test_invalid_input_and_hidden_media(self):
+        import json
+        from uuid import uuid4
+
+        args = {"publish": "yes", "private": "no"}
+        marker = f"![photo]({uuid4()})"
+        Recipe.objects.create(owner=self.other, private=True, data={"comments": marker})
+        for raw in (
+            "{",
+            "[]",
+            json.dumps({"title": "x", "sections": "[null]"}),
+            json.dumps({"title": "x" * 301}),
+        ):
+            self.assertEqual(self.api("save", data=raw, **args).status_code, 400)
+        self.assertEqual(self.api("history", id="xyz").status_code, 400)
+        self.assertEqual(
+            self.api(
+                "save", data=json.dumps({"title": "test", "comments": marker}), **args
+            ).status_code,
+            403,
+        )
+        self.assertFalse(Recipe.objects.filter(owner=self.admin).exists())
+        data = {
+            "title": "test",
+            "ingredients": json.dumps(
+                [{"name": "salt", "labels": ["salt"], "autoUnit": True}]
+            ),
+        }
+        self.assertEqual(
+            self.api("save", data=json.dumps(data), **args).status_code, 200
+        )
+
+    def test_image_metadata_and_invalid_upload(self):
+        from io import BytesIO
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        from .views import picture
+
+        source = BytesIO()
+        Image.new("RGB", (1900, 100)).save(source, "JPEG", comment=b"private")
+        result = picture(SimpleUploadedFile("test.jpg", source.getvalue()))
+        with Image.open(result) as image:
+            self.assertEqual(image.width, 1800)
+            self.assertNotIn("comment", image.info)
+            self.assertNotIn("exif", image.info)
+        self.assertEqual(
+            self.api("paste", image=SimpleUploadedFile("test.jpg", b"bad")).status_code,
+            400,
+        )
+
     def test_backup_schedule(self):
         self.assertEqual(self.api("load").json()["backupHour"], 3)
         for hour in ("", "24", "-1", "1;exit"):
