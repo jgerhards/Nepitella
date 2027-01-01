@@ -94,9 +94,9 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 
 ## Finding content
 
-Open a published recipe and select **☆ Favorite** to save it. Use the adjacent arrow to toggle **To try** independently. Select the same option again to remove it. Both lists are private to your account. Open either from the cookbook home page. In the header, **Lists → View** opens all your lists with search and sorting.
+Open a published recipe and select **☆ Favorite** to save it. Use the adjacent arrow to toggle membership in your other lists. Select the same option again to remove it. Both lists are private to your account. The home page shows Favorites, your featured list and a **My lists** menu. In the header, **Lists → View** opens all your lists with search and sorting.
 
-Use **Lists → Add new** to create a private list, then use the arrow beside Favorite in a recipe to add or remove it. Names must be unique within your account regardless of capitalization or extra spaces. **Lists → Manage** lets you rename, copy or delete custom lists. Favorites and To try can be copied and remain permanent. A copy starts with the recipes you can currently see and has independent membership. Deleting a list leaves the recipes intact.
+Use **Lists → Add new** to create a private list, then use the arrow beside Favorite in a recipe to add or remove it. Names must be unique within your account regardless of capitalization or extra spaces. **Lists → Manage** lets you rename, copy or delete custom lists. Favorites is permanent. Every account starts with **To try**, which you can rename or delete. Each list has a read-only category tree showing just its recipes and their folders. A copy starts with the recipes you can currently see and has independent membership. Deleting a list leaves the recipes intact.
 
 Publishing opens the recipe for reading if it is visible under your current preferences. **More** contains Export and, for maintainers, Edit, Copy and History. The gear opens Preferences, a demo notice for password changes and Sign out.
 
@@ -223,6 +223,6 @@ Maintainers can open History while viewing or editing a saved recipe. Select an 
 
 ## Cookbook home
 
-Click the sprig for the three latest recipes and update notes. Set an optional display name in Preferences for the greeting and recipe bylines. Leave it empty to omit your name. Guided cooking remembers the latest step and portions for your account in this browser. Return home to resume. Finishing, exiting cooking or changing the recipe ends that shortcut.
+Click the sprig for your lists, the three latest recipes and update notes. Choose a featured list in Preferences. It defaults to To try and follows renames. Deleting a featured list falls back to To try if available, otherwise the dashboard links to Preferences. Set an optional display name in Preferences for the greeting and recipe bylines. Leave it empty to omit your name. Guided cooking remembers the latest step and portions for your account in this browser. Return home to resume. Finishing, exiting cooking or changing the recipe ends that shortcut.
 
 Folders and recipes are sorted alphabetically, with recipes above subfolders. Hover over a recipe to preview its description. Managers can add a top-level category from the folder menu. In category management, press Delete after selecting recipes to open the confirmation flow.

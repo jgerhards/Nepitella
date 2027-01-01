@@ -36,7 +36,7 @@ from .catalog import (
     normalize_recipe,
     title_taken,
 )
-from .lists import edit_lists, list_data
+from .lists import edit_lists, list_data, valid_feature
 from .management_api import can_reset, edit_ingredient, ingredients, reset_demo
 from .models import AmountTerm, Format, Language, Preferences, Recipe, Revision, User
 
@@ -222,6 +222,10 @@ def update_timers(request, action, rows):
         if mode not in ("default", "keep", "remove"):
             raise ValueError
         if action == "timer":
+            if "featuredList" in data:
+                if not valid_feature(pref, data["featuredList"]):
+                    return HttpResponse("Invalid list selection.", status=400)
+                pref.featured_list = data["featuredList"]
             if "displayName" in data:
                 name = data["displayName"].strip()
                 if len(name) > 80 or not name.isprintable():
@@ -273,7 +277,7 @@ def update_timers(request, action, rows):
             "Check timer duration and adjustment (±86400 seconds).", status=400
         )
     pref.overrides = overrides
-    pref.save(update_fields=["overrides", "offset"])
+    pref.save(update_fields=["overrides", "offset", "featured_list"])
     return JsonResponse(timer_state(pref))
 
 

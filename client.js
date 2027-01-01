@@ -313,13 +313,13 @@ const screenPaths = {
 const personalLists = { favorites: "Favorites", "to-try": "To try" };
 function listEntries() {
   return [
-    ...Object.entries(personalLists).map(([key, title]) => [
-      key,
-      translate(title),
-    ]),
-    ...Object.entries(state.listNames || {}).sort((a, b) =>
-      a[1].localeCompare(b[1], state.language),
-    ),
+    ["favorites", translate("Favorites")],
+    ...(state.lists && !Object.hasOwn(state.lists, "to-try")
+      ? []
+      : [["to-try", state.listNames?.["to-try"] ?? translate("To try")]]),
+    ...Object.entries(state.listNames || {})
+      .filter(([key]) => key !== "to-try")
+      .sort((a, b) => a[1].localeCompare(b[1], state.language)),
   ];
 }
 function isList(mode) {
@@ -679,7 +679,7 @@ function renderNavigation() {
           closeMenus();
           action(field.value.trim());
         };
-        panel.append(form);
+        panel.prepend(form);
         continue;
       }
       button.textContent = translate(title);
@@ -714,6 +714,11 @@ function renderNavigation() {
     ["Search", (term) => library(false, false, "search", term)],
     ...(state.staff ? [["Create new", () => edit()]] : []),
   ]);
+  const manageLists = () => library(false, false, "listManager");
+  menu("lists", "Lists", manageLists, [
+    ["Manage", manageLists],
+    ["Add new", () => listDialog("create_list")],
+  ]);
   if (state.staff) {
     const drafts = () => library(true);
     menu("drafts", "Drafts", drafts, [
@@ -727,11 +732,6 @@ function renderNavigation() {
       ["Create new", () => templates()],
     ]);
   }
-  const manageLists = () => library(false, false, "listManager");
-  menu("lists", "Lists", manageLists, [
-    ["Manage", manageLists],
-    ["Add new", () => listDialog("create_list")],
-  ]);
   menu("account", "Settings", null, [
     ["Preferences", preferences],
     ["Change password", passwordDemo],
@@ -825,7 +825,13 @@ function bindHeaderMenu(menu, view) {
   };
   toggle.onclick = (e) => {
     if (!view) {
-      show(panel.hidden);
+      show(
+        panel.hidden ||
+          (panel.id === "accountChoices" &&
+            (e.pointerType || pointer) === "mouse" &&
+            e.detail > 0),
+      );
+      pointer = "";
       return;
     }
     const type = e.pointerType || pointer;
@@ -844,11 +850,16 @@ function bindHeaderMenu(menu, view) {
     }
   };
   menu.onpointerenter = (e) => {
-    if (view && e.pointerType === "mouse" && panel.hidden) show(true);
+    if (
+      (view || panel.id === "accountChoices") &&
+      e.pointerType === "mouse" &&
+      panel.hidden
+    )
+      show(true);
   };
   menu.onpointerleave = (e) => {
     if (
-      view &&
+      (view || panel.id === "accountChoices") &&
       e.pointerType === "mouse" &&
       !panel.contains(document.activeElement)
     )
@@ -877,7 +888,7 @@ function bindHeaderMenu(menu, view) {
     } else if (e.key === "ArrowDown" && e.target === toggle) {
       e.preventDefault();
       show(true);
-      panel.querySelector("button").focus();
+      panel.querySelector("input,button").focus();
     }
   };
   menu.addEventListener("click", (e) => {
@@ -931,6 +942,43 @@ function savedCooking() {
   } catch {
     return null;
   }
+}
+function dashboardLists() {
+  const entries = listEntries();
+  const featured = state.featuredList ?? "to-try";
+  function tile([key, label]) {
+    const count = state.lists?.[key]?.length || 0;
+    return (
+      '<a href="/lists/' +
+      key +
+      '/"><strong>' +
+      esc(label) +
+      "</strong><span>" +
+      count +
+      " " +
+      translate(count === 1 ? "recipe" : "recipes") +
+      "</span></a>"
+    );
+  }
+  const selected = entries.find(([key]) => key === featured);
+  return (
+    "<div class=homeLinks>" +
+    tile(entries[0]) +
+    (selected
+      ? tile(selected)
+      : '<a href="/preferences/"><strong>' +
+        translate("Choose a list") +
+        "</strong><span>" +
+        translate("Featured list") +
+        "</span></a>") +
+    "<div class=manageMenu><button class=manageToggle aria-controls=homeListChoices aria-expanded=false><strong>" +
+    translate("My lists") +
+    " ▾</strong><span>" +
+    entries.length +
+    " " +
+    translate(entries.length === 1 ? "list" : "lists") +
+    "</span></button><div class=manageOptions id=homeListChoices hidden></div></div></div>"
+  );
 }
 function renderHome() {
   const host = el("homeContent"),
@@ -991,21 +1039,8 @@ function renderHome() {
       day: "numeric",
       year: "numeric",
     }) +
-    '</time><div class="row homeLinks">' +
-    Object.entries(personalLists)
-      .map(
-        ([key, label]) =>
-          '<a href="/lists/' + key + '/">' + translate(label) + "</a>",
-      )
-      .join("") +
-    "</div><div class=newsGrid><div class=latest><h2>" +
-    translate("New in the cookbook") +
-    "</h2>" +
-    (rows.length
-      ? rows.slice(0, 3).map(entry).join("")
-      : translate("Your cookbook is empty") +
-        (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "")) +
-    "</div>" +
+    "</time><div class=newsGrid>" +
+    dashboardLists() +
     (active
       ? "<div class=resumeCard><h2>" +
         translate("Continue cooking") +
@@ -1023,7 +1058,19 @@ function renderHome() {
         '"></progress><button id=resumeCooking class=primary>' +
         translate("Resume") +
         "</button></div>"
-      : "") +
+      : '<div class="resumeCard idle"><h2>' +
+        translate("Continue cooking") +
+        "</h2>" +
+        translate("Start cooking a recipe to resume it here.") +
+        "</div>") +
+    "<div class=latest><h2>" +
+    translate("New in the cookbook") +
+    "</h2>" +
+    (rows.length
+      ? rows.slice(0, 3).map(entry).join("")
+      : translate("Your cookbook is empty") +
+        (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "")) +
+    "</div>" +
     "<div class=updates><h2>" +
     translate("What’s new") +
     "</h2><h3>" +
@@ -1041,6 +1088,14 @@ function renderHome() {
       .map((t) => "<li>" + translate(t) + "</li>")
       .join("") +
     "</ul></details></div></div>";
+  const panel = el("homeListChoices");
+  for (const [key, label] of listEntries()) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = () => library(false, false, key);
+    panel.append(button);
+  }
+  bindHeaderMenu(panel.parentElement, null);
   if (active)
     el("resumeCooking").onclick = async () => {
       await read(active.id);
@@ -1094,11 +1149,7 @@ async function library(
     return;
   }
   const listMode = isList(mode);
-  if (
-    listMode &&
-    !Object.hasOwn(personalLists, mode) &&
-    !Object.hasOwn(state.listNames || {}, mode)
-  ) {
+  if (listMode && !listEntries().some(([key]) => key === mode)) {
     app.innerHTML = "<h1>" + translate("List unavailable") + "</h1>";
     return;
   }
@@ -1201,7 +1252,7 @@ async function library(
       )
       .join("") +
     "</select></label></div><div id=cards></div>";
-  if (!global && !onlyTemplates && !drafts && !listMode) withTree();
+  if (!global && !onlyTemplates && !drafts) withTree(listMode ? mode : null);
   const fields = [
     "resultSort",
     "title",
@@ -3987,7 +4038,7 @@ function renderListManager() {
       ["rename_list", "Rename"],
       ["delete_list", "Delete"],
     ]) {
-      if (op !== "copy_list" && Object.hasOwn(personalLists, key)) continue;
+      if (op !== "copy_list" && key === "favorites") continue;
       const button = document.createElement("button");
       button.textContent = translate(label);
       button.onclick = () => listDialog(op, key, title);
@@ -4000,7 +4051,13 @@ async function listDialog(op, key = "", title = "") {
   const update = async (name) => {
     await pendingMembership;
     const result = await post(op, { list: key, name });
-    Object.assign(state, { lists: result.lists, listNames: result.listNames });
+    Object.assign(state, {
+      lists: result.lists,
+      listNames: result.listNames,
+      featuredList: result.featuredList,
+    });
+    if (el("homeContent")) renderHome();
+    if (el("featuredList")) fillFeatured(val("featuredList"));
     renderNavigation();
     if (el("listRows")) renderListManager();
     if (el("marksChoices")) renderMarks();
@@ -4419,11 +4476,19 @@ async function preferences() {
   if (!(await navigate("preferences"))) return;
   renderPreferences(state.offset, localStorage.sound !== "off");
 }
+function fillFeatured(selected) {
+  const field = el("featuredList");
+  field.replaceChildren(new Option(translate("None"), ""));
+  for (const [key, label] of listEntries().slice(1))
+    field.add(new Option(label, key));
+  field.value = selected;
+}
 function renderPreferences(
   offset,
   sound,
   expiry = state.overrides._timers?.expiry || "keep",
   name = state.displayName || "",
+  featured = state.featuredList ?? "to-try",
 ) {
   app.innerHTML =
     "<h1>" +
@@ -4435,6 +4500,8 @@ function renderPreferences(
     "<br><small>" +
     translate("Optional. Also shown on your recipes.") +
     "</small></span><input id=displayName maxlength=80></label><label class=prefRow>" +
+    translate("Featured list") +
+    "<select id=featuredList></select></label><label class=prefRow>" +
     translate("Interface language") +
     ' <select id="interfaceLanguage">' +
     languageOptions(state.language, true) +
@@ -4501,6 +4568,7 @@ function renderPreferences(
     };
   }
   el("displayName").value = name;
+  fillFeatured(featured);
   el("interfaceLanguage").onchange = (e) => changeLanguage(e.target.value);
 }
 let pendingVisibility;
@@ -4519,7 +4587,15 @@ async function changeVisibility(setting) {
     )
       return;
     const loaded = await post("visibility", { setting, enabled: yes(setting) });
-    for (const key of [...keys, "rows", "review"]) state[key] = loaded[key];
+    for (const key of [
+      ...keys,
+      "rows",
+      "review",
+      "lists",
+      "listNames",
+      "featuredList",
+    ])
+      state[key] = loaded[key];
     current = null;
     results = [];
 
@@ -4555,6 +4631,7 @@ function applyLanguage(language) {
         el("sound").checked,
         val("timerExpiry"),
         val("displayName"),
+        val("featuredList"),
       ),
     );
     el("interfaceLanguage").focus({ preventScroll: true });
@@ -4576,7 +4653,8 @@ let pendingPreferences = null;
 function preferencesChanged() {
   return (
     !!el("interfaceLanguage") &&
-    (val("displayName") !== (state.displayName || "") ||
+    (val("featuredList") !== (state.featuredList ?? "to-try") ||
+      val("displayName") !== (state.displayName || "") ||
       val("offset") !== String(state.offset) ||
       val("timerExpiry") !== (state.overrides._timers?.expiry || "keep") ||
       el("sound").checked !== (localStorage.sound !== "off"))
@@ -4633,13 +4711,16 @@ async function persistPreferences() {
     throw Error("Check timer duration and adjustment (±86400 seconds).");
   const raw = field.value;
   const offset = +raw;
-  const name = val("displayName");
+  const name = val("displayName"),
+    featuredList = val("featuredList");
   const result = await post("timer", {
     offset,
     expiry: val("timerExpiry"),
     displayName: name.trim(),
+    featuredList,
   });
   state.displayName = name.trim();
+  state.featuredList = featuredList;
   if (el("displayName") && val("displayName") === name)
     el("displayName").value = state.displayName;
   if (el("offset") === field && field.value === raw)
@@ -5106,13 +5187,13 @@ async function categories() {
     catalogChange("add", val("parentFolder"), val("newFolder"));
   drawTree(true);
 }
-function withTree() {
+function withTree(list) {
   const content = document.createElement("div");
   content.append(...app.childNodes);
   app.innerHTML =
     '<div class="cookbook browseTree"><section id=folders></section></div>';
   app.firstChild.append(content);
-  drawTree(false);
+  drawTree(false, list);
 }
 function treeIcon(folder) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -5148,18 +5229,34 @@ function bindDescription(button, text) {
   button.addEventListener("pointerleave", close);
   button.addEventListener("pointerdown", close);
 }
-function drawTree(manage) {
+function drawTree(manage, list = null) {
   const compare = new Intl.Collator(state.language || "en", {
     numeric: true,
     sensitivity: "base",
   }).compare;
+  const ids = list ? new Set(state.lists?.[list]) : null;
   const root = el("folders"),
-    paths = [...(state.categories || [])].sort((a, b) =>
-      compare(displayPath(a), displayPath(b)),
-    ),
     recipes = state.rows
-      .filter((x) => !x.draft)
+      .filter((x) => !x.draft && (!ids || ids.has(x.id)))
       .sort((a, b) => compare(a.data.title, b.data.title));
+  const needed = new Set();
+  if (list)
+    for (const recipe of recipes) {
+      const assigned = lines(recipe.data.category)
+        .map((v) => v.trim())
+        .filter(Boolean);
+      if (!assigned.length) needed.add("");
+      for (const path of assigned) {
+        const parts = path.split("/");
+        while (parts.length) {
+          needed.add(parts.join("/"));
+          parts.pop();
+        }
+      }
+    }
+  const paths = [...(list ? needed : state.categories || [])].sort((a, b) =>
+    compare(displayPath(a), displayPath(b)),
+  );
   const folders = new Map(),
     selection = new Set();
   let draggingRecipe = false,
@@ -5292,7 +5389,7 @@ function drawTree(manage) {
         [...selection].map((x) => decision(x)),
       );
   }
-  const branchOrder = [...paths, ""].sort((a, b) => {
+  const branchOrder = (list ? paths : [...paths, ""]).sort((a, b) => {
     const left = (a || translate("Uncategorized")).split("/");
     const right = (b || translate("Uncategorized")).split("/");
     for (let i = 0; i < Math.min(left.length, right.length); i++) {
@@ -5316,7 +5413,7 @@ function drawTree(manage) {
     summary.append(treeIcon(true), displayPath(label) + " · " + members.length);
     folder.dataset.path = path;
     folder.append(summary);
-    (folders.get(parent) || root).append(folder);
+    ((parent && folders.get(parent)) || root).append(folder);
     folders.set(path, folder);
     folder.open = page?.expanded?.includes(path) ?? false;
     folder.ontoggle = () => {
@@ -5345,7 +5442,7 @@ function drawTree(manage) {
         path,
         true,
       );
-    if (state.staff)
+    if (state.staff && !list)
       bindTreeMenu(summary, (anchor) => folderMenu(path, remove, anchor));
     if (manage && path) {
       summary.draggable = true;
@@ -5456,7 +5553,8 @@ function drawTree(manage) {
           if (page.name === "library" || page.name === "read") read(row.id);
         };
       }
-      bindTreeMenu(button, (anchor) => treeRecipeMenu(row, path, anchor));
+      if (!list)
+        bindTreeMenu(button, (anchor) => treeRecipeMenu(row, path, anchor));
       line.append(button);
       folder.append(line);
     });

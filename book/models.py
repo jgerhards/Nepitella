@@ -8,6 +8,9 @@ from django.utils import timezone
 
 
 class Preferences(models.Model):
+    # Empty uses the localized default. Null means deleted.
+    to_try_name = models.CharField(max_length=80, blank=True, null=True, default="")
+    featured_list = models.CharField(max_length=20, blank=True, default="to-try")
     favorites = models.ManyToManyField("Recipe", blank=True, related_name="+")
     to_try = models.ManyToManyField("Recipe", blank=True, related_name="+")
     user = models.OneToOneField(User, on_delete=models.CASCADE)
