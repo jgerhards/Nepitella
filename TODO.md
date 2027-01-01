@@ -27,6 +27,8 @@
 
 ## Accounts and operations
 
+- [ ] Design account creation and first-login setup. Ask for the starting language before populating default lists and other localized starter content. Preserve existing choices and avoid creating duplicate lists on subsequent logins.
+
 - [ ] Implement authenticated password changes from Settings, replacing the demo notice. Verify the current password and test session handling.
 
 - [ ] Distinguish full visitors from restricted visitors who can only see recipes explicitly shared with them. Cover all access paths in [#32](https://github.com/jgerhards/Nepitella/issues/32). Decide separately whether to support share links.
