@@ -298,23 +298,31 @@ header form[role=search]:focus-within{outline:2px solid var(--leaf);outline-offs
 header form[role=search] :is(input,button),#nav .menuSearch button{background:transparent;border:0;outline:none;margin:0}
 header form[role=search] button:focus-visible{background:var(--soft)}
 #nav .menuSearch{width:min(14rem,calc(100vw - 42px));margin:1px 0 3px}
-#nav .menuSearch :is(input,button){min-height:32px;height:32px;padding:3px 8px;min-width:0}
+#nav .menuSearch :is(input,button){min-height:26px;height:26px;padding:1px 7px;min-width:0}
 #nav .menuSearch button{min-width:34px}
 #nav .menuSearch svg{width:16px;height:16px}
-@media(pointer:coarse){#nav .menuSearch :is(input,button){height:44px}#nav .menuSearch button{min-width:44px}}
+@media(pointer:coarse){#nav .menuSearch :is(input,button){height:36px}#nav .menuSearch button{min-width:44px}}
 .newsGrid{border-top:1px solid var(--line);padding-top:18px;row-gap:20px}
-.homeLinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-self:stretch}
-.homeLinks>a,.homeLinks .manageToggle{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:6px;min-width:0;padding:clamp(10px,1.3vw,20px);color:var(--ink);border:1px solid var(--line);background:var(--panel);text-decoration:none;border-radius:14px;min-height:108px;overflow-wrap:anywhere}
+.homeLinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-self:start}
+.homeLinks>a,.homeLinks .manageToggle{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:3px;min-width:0;padding:10px 12px;color:var(--ink);border:1px solid var(--line);background:var(--panel);text-decoration:none;border-radius:14px;min-height:76px;overflow-wrap:anywhere}
 .homeLinks .manageToggle{width:100%}
 .homeLinks>a:hover,.homeLinks .manageToggle:is(:hover,[aria-expanded=true]){background:var(--soft);border-color:var(--leaf)}
 .homeLinks strong{font:bold clamp(1.15rem,1.6vw,1.6rem)/1.15 var(--title)}
 .homeLinks span{font-size:.94rem;font-weight:400}
-#homeListChoices{overflow-y:auto;max-height:45dvh;max-width:min(19rem,calc(100vw - 20px));grid-template-columns:minmax(0,1fr)}
+#homeListChoices{left:auto;right:0;overflow-y:auto;max-height:45dvh;max-width:min(19rem,calc(100vw - 20px));grid-template-columns:minmax(0,1fr)}
 .newsGrid .resumeCard{padding:16px;align-self:stretch}
 .newsGrid .resumeCard h2{margin-bottom:6px;font-size:1.45rem}
 .newsGrid .resumeCard h3{margin:0;font-size:1.15rem}
 .newsGrid .resumeCard progress{margin:3px 0 8px}
 @media(max-width:550px){.homeLinks{grid-template-columns:repeat(2,minmax(0,1fr))}.homeLinks .manageMenu{grid-column:span 2}.homeLinks .manageToggle{min-height:44px;flex-direction:row;align-items:center;justify-content:space-between}}
+#treeLists{position:fixed;display:grid;grid-template-columns:minmax(0,1fr);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px;width:max-content;min-width:11rem;max-width:min(19rem,calc(100vw - 20px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;box-shadow:0 6px 24px #0003}
+#treeLists button{overflow-wrap:anywhere}
+#treeLists button[aria-pressed=true]{font-weight:700}
+.treeListBack,.treeContext.listDrill form{display:none}
+.listDrill .treeListBack{display:block;color:var(--leaf)}
+.listDrill #treeLists{position:static;box-shadow:none;padding:0;border:0;max-height:calc(100dvh - 30px)}
+.treeContext.listDrill{max-width:calc(100vw - 16px);min-width:min(15rem,calc(100vw - 16px))}
+.treeContext.listDrill #treeLists{width:100%;min-width:0}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
