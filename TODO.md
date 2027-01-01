@@ -17,6 +17,8 @@
 
 ## Recipe authoring and discovery
 
+- [ ] Let readers toggle between a short recipe description preview and the full description.
+
 - [ ] Add a special ingredients-only recipe type for marinades and similar recipes. Allow blank or descriptive amounts such as “many” or “a little”, skip numeric scaling for those entries and require no instructions.
 - [ ] Search and filter visible recipes by author.
 - [ ] [#56 Copy and track](https://github.com/jgerhards/Nepitella/issues/56). Notify users of changes to the original so they can decide what to incorporate without losing their own edits.
