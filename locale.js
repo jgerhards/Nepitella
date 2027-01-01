@@ -1,5 +1,19 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Active sessions": "Aktive Sitzungen",
+  "Last active": "Zuletzt aktiv",
+  "This session": "Diese Sitzung",
+  "Replace temporary password (optional)":
+    "Vorläufiges Passwort ersetzen (optional)",
+  "Verification cancelled": "Überprüfung abgebrochen",
+  "Verify your identity": "Identität bestätigen",
+  "Replace recovery codes": "Wiederherstellungscodes ersetzen",
+  "This replaces all previous codes. Save the new codes separately.":
+    "Alle bisherigen Codes werden ungültig. Speichere die neuen Codes getrennt.",
+  "Save these codes now. They will only appear once.":
+    "Speichere diese Codes jetzt. Sie werden nur einmal angezeigt.",
+  "Cannot reissue this temporary password.":
+    "Dieses vorläufige Passwort kann nicht erneut vergeben werden.",
   Backups: "Datensicherungen",
   "Daily backup time (UTC)": "Tägliche Sicherungszeit (UTC)",
   "Requires the hourly backup job on the server. Saving changes the schedule only.":

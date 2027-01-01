@@ -9,6 +9,15 @@ from .views import cipher
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
 class AccessTests(TestCase):
+    def verified_login(self, user):
+        import time
+
+        self.client.force_login(user)
+        session = self.client.session
+        session["verified"] = True
+        session["fresh"] = int(time.time())
+        session.save()
+
     def setUp(self):
         self.author = User.objects.create_user(
             "writer", password="TemporaryPassword", is_staff=True
@@ -22,12 +31,12 @@ class AccessTests(TestCase):
         self.author.is_staff = False
         self.author.save()
         Recipe.objects.create(owner=self.author, draft=False)
-        self.client.force_login(self.author)
+        self.verified_login(self.author)
         self.assertEqual(self.api("load").json()["rows"][0]["author"], "")
         self.assertEqual(self.api("timer", displayName=" Alex ").status_code, 200)
         self.assertEqual(self.api("timer", displayName="x" * 81).status_code, 400)
         self.assertEqual(self.api("load").json()["displayName"], "Alex")
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(self.api("timer", displayName="Sam").status_code, 200)
         data = self.api("load").json()
         self.assertEqual(data["displayName"], "Sam")
@@ -40,7 +49,7 @@ class AccessTests(TestCase):
         draft = Recipe.objects.create(owner=self.author)
         data = {"list": "favorites", "id": recipe.pk, "enabled": "yes"}
         self.assertEqual(self.api("membership", **data).status_code, 302)
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.reader)
         self.assertEqual(
@@ -67,18 +76,18 @@ class AccessTests(TestCase):
         self.api("membership", **(data | {"enabled": "no"}))
         self.assertEqual(self.api("load").json()["lists"], both | {"favorites": []})
         empty = {"favorites": [], "to-try": []}
-        self.client.force_login(User.objects.create_user("other_reader"))
+        self.verified_login(User.objects.create_user("other_reader"))
         self.assertEqual(self.api("load").json()["lists"], empty)
         recipe.private = True
         recipe.save()
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(self.api("load").json()["lists"], empty)
         self.assertEqual(self.api("membership", **data).status_code, 404)
         recipe.delete()
         self.assertFalse(self.reader.preferences.to_try.exists())
 
     def test_custom_lists(self):
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         recipe = Recipe.objects.create(owner=self.author, draft=False)
         self.api("membership", list="favorites", enabled="yes", id=recipe.pk)
         result = self.api("copy_list", list="favorites", name=" Week   night ").json()
@@ -105,7 +114,7 @@ class AccessTests(TestCase):
         self.assertEqual(
             self.client.get("/lists/manage/", secure=True).status_code, 200
         )
-        self.client.force_login(User.objects.create_user("other"))
+        self.verified_login(User.objects.create_user("other"))
         self.assertEqual(self.api("load").json()["listNames"], {})
         self.assertEqual(self.api("create_list", name="Dinner").status_code, 200)
         for action in ["rename_list", "delete_list", "copy_list", "membership"]:
@@ -115,7 +124,7 @@ class AccessTests(TestCase):
                 ).status_code,
                 404,
             )
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         copied = self.api("copy_list", list=key, name="Copy").json()
         clone = next(k for k, n in copied["listNames"].items() if n == "Copy")
         self.api("membership", list=key, enabled="no", id=recipe.pk)
@@ -137,7 +146,7 @@ class AccessTests(TestCase):
         self.assertFalse(any(v for k, v in data["lists"].items() if k != "favorites"))
 
     def test_featured_list_lifecycle(self):
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         recipe = Recipe.objects.create(owner=self.author, draft=False)
         self.api("membership", list="to-try", id=recipe.pk, enabled="yes")
         self.assertEqual(self.api("load").json()["featuredList"], "to-try")
@@ -152,10 +161,10 @@ class AccessTests(TestCase):
         )
         self.assertEqual(self.api("timer", featuredList=key).status_code, 200)
         self.assertEqual(self.api("load").json()["featuredList"], key)
-        self.client.force_login(User.objects.create_user("other"))
+        self.verified_login(User.objects.create_user("other"))
         self.assertEqual(self.api("timer", featuredList=key).status_code, 400)
         self.assertEqual(self.api("load").json()["featuredList"], "to-try")
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(
             self.api("delete_list", list=key).json()["featuredList"], "to-try"
         )
@@ -179,7 +188,7 @@ class AccessTests(TestCase):
         Recipe.objects.create(
             owner=self.author, draft=False, data={"editorial": "hidden", "title": "x"}
         )
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(
             [x["data"] for x in self.api("load").json()["rows"]], [{"title": "x"}]
         )
@@ -197,7 +206,7 @@ class AccessTests(TestCase):
             self.client.post(
                 "/login/", dict(auth, code=pyotp.TOTP(secret).now()), secure=True
             ).status_code,
-            302,
+            200,
         )
         self.assertEqual(self.client.get("/", secure=True).status_code, 200)
         args = {"data": json.dumps({"title": "test"}), "private": "no", "publish": "no"}
@@ -232,7 +241,7 @@ class AccessTests(TestCase):
 
         from .models import Format, Preferences
 
-        self.client.force_login(self.author)
+        self.verified_login(self.author)
         Preferences.objects.create(user=self.author, secret="enrolled")
         session = self.client.session
         session["verified"] = True
@@ -278,7 +287,7 @@ class AccessTests(TestCase):
             "save", form=second, data=json.dumps(doc), private="no", publish="yes"
         ).json()
         self.assertEqual(row["form"], second)
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(self.client.get(path, secure=True).status_code, 403)
         Recipe.objects.filter(pk=row["id"]).update(data={"comments": doc["editorial"]})
         self.assertEqual(self.client.get(path, secure=True).status_code, 200)
@@ -289,7 +298,7 @@ class AccessTests(TestCase):
         user = User.objects.create_user(
             "plain-reader", password="summer lemon cheesecake"
         )
-        self.client.force_login(user)
+        self.verified_login(user)
         other = Client()
         other.force_login(user)
         auth = {"current": "summer lemon cheesecake"}
@@ -333,7 +342,7 @@ class AccessTests(TestCase):
         user = User.objects.create_user(
             "security-reader", password="summer lemon cheesecake"
         )
-        self.client.force_login(user)
+        self.verified_login(user)
         other = Client()
         other.force_login(user)
 
@@ -385,7 +394,7 @@ class AccessTests(TestCase):
     def test_temporary_password(self):
         from .models import Preferences
 
-        self.client.force_login(self.author)
+        self.verified_login(self.author)
         Preferences.objects.create(user=self.author, secret="enrolled", manager=True)
         session = self.client.session
         session["verified"] = True
@@ -410,7 +419,7 @@ class AccessTests(TestCase):
         )
 
     def test_language(self):
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.api("timer", offset=10, overrides="{}")
         self.api("language", language="de")
         self.assertEqual(self.api("load").json()["offset"], 10)
@@ -425,11 +434,11 @@ class AccessTests(TestCase):
         published = Recipe.objects.create(owner=self.author, draft=False)
         draft = Recipe.objects.create(owner=self.author, parent=published, version=2)
         hidden = Recipe.objects.create(owner=self.reader, private=True)
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(
             self.api("delete_draft", id=draft.pk, version=2).status_code, 403
         )
-        self.client.force_login(self.author)
+        self.verified_login(self.author)
         Preferences.objects.create(user=self.author, secret="enrolled")
         session = self.client.session
         session["verified"] = True
@@ -451,7 +460,7 @@ class AccessTests(TestCase):
     def test_manage_languages_and_templates(self):
         from .models import Format, Preferences
 
-        self.client.force_login(self.author)
+        self.verified_login(self.author)
         prefs = Preferences.objects.create(user=self.author, secret="enrolled")
         session = self.client.session
         session["verified"] = True
@@ -473,12 +482,12 @@ class AccessTests(TestCase):
         self.assertEqual(self.api("delete_template", id=template.pk).status_code, 200)
         row.refresh_from_db()
         self.assertFalse(row.form.current)
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(self.api("delete_template", id=template.pk).status_code, 403)
 
     def test_account_timers(self):
         recipe = Recipe.objects.create(owner=self.author, draft=False)
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.api("timer", offset=-10, expiry="remove")
         args = {"recipe": recipe.id, "step": 0, "slot": 0, "seconds": 510}
         first = self.api("start_timer", **args).json()["running"][0]
@@ -488,9 +497,9 @@ class AccessTests(TestCase):
         second = self.api("start_timer", **args).json()["running"][1]
         self.assertEqual(second["seconds"], 5402)
         self.assertTrue(second["keep"])
-        self.client.force_login(User.objects.create_user("other"))
+        self.verified_login(User.objects.create_user("other"))
         self.assertEqual(self.api("stop_timer", id=first["id"]).json()["running"], [])
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(self.api("load").json()["running"], [first, second])
         from unittest.mock import patch
 
@@ -509,9 +518,9 @@ class AccessTests(TestCase):
         from .models import Preferences
 
         Preferences.objects.create(user=self.author, secret="enrolled", manager=True)
-        self.client.force_login(self.reader)
+        self.verified_login(self.reader)
         self.assertEqual(self.api("amount_term", term="test").status_code, 403)
-        self.client.force_login(self.author)
+        self.verified_login(self.author)
         session = self.client.session
         session["verified"] = True
         session.save()

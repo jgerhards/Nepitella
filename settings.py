@@ -1,4 +1,6 @@
 import os
+import re
+from pathlib import Path
 
 SECRET_KEY = os.environ["SECRET_KEY"]
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", os.environ.get("COOKBOOK_HOST", "localhost")]
@@ -16,6 +18,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "book.views.session_guard",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 DATABASES = {
@@ -61,3 +64,17 @@ CSRF_COOKIE_SAMESITE = "Strict"
 SECURE_HSTS_SECONDS = int(os.getenv("HSTS_SECONDS", "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv("HSTS_INCLUDE_SUBDOMAINS") == "1"
 SECURE_HSTS_PRELOAD = os.getenv("HSTS_PRELOAD") == "1"
+
+BREACHED_DIGESTS = frozenset()
+if os.getenv("BREACHED_PASSWORD_FILE"):
+    blocked = (
+        Path(os.environ["BREACHED_PASSWORD_FILE"])
+        .read_text(encoding="ascii")
+        .splitlines()
+    )
+    if not blocked or any(
+        not re.fullmatch("[a-fA-F0-9]{64}", item) for item in blocked
+    ):
+        raise ValueError("Invalid local breached password index")
+    BREACHED_DIGESTS = frozenset(item.lower() for item in blocked)
+    del blocked

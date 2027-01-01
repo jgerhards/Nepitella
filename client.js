@@ -196,7 +196,7 @@ let state,
   autosave,
   step = 0,
   lock;
-async function post(action, fields = {}) {
+async function post(action, fields = {}, retry = true) {
   const form = new FormData();
   form.set("action", action);
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
@@ -237,6 +237,10 @@ async function post(action, fields = {}) {
   if (res.redirected) {
     location.reload();
     throw Error(translate("Sign in again"));
+  }
+  if (res.status === 428 && retry) {
+    if (await verifySecurity()) return post(action, fields, false);
+    throw Error(translate("Verification cancelled"));
   }
   if (!res.ok)
     throw Error(
@@ -632,6 +636,109 @@ function markNavigation() {
       .querySelector('[aria-controls="' + section + 'Choices"]')
       ?.setAttribute("aria-current", "page");
 }
+function verifySecurity(generate = false) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirmation";
+    dialog.innerHTML =
+      "<form><h2>" +
+      translate(generate ? "Replace recovery codes" : "Verify your identity") +
+      "</h2>" +
+      (generate
+        ? "<p>" +
+          translate(
+            "This replaces all previous codes. Save the new codes separately.",
+          ) +
+          "</p>"
+        : "") +
+      "<label>" +
+      translate("Current password") +
+      "<input type=password required autocomplete=current-password></label><label>" +
+      translate("Authenticator code") +
+      '<input pattern="[0-9]{6}" required autocomplete=one-time-code inputmode=numeric></label><p role=alert></p><button type=button>' +
+      translate("Cancel") +
+      "</button><button class=primary>" +
+      translate("Confirm") +
+      "</button></form>";
+    document.body.append(dialog);
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(false);
+    };
+    dialog.querySelector("button").onclick = () => dialog.close();
+    const form = dialog.querySelector("form");
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const submit = form.querySelector(".primary");
+      if (submit.disabled) return;
+      submit.disabled = true;
+      try {
+        const result = await post(generate ? "recovery_codes" : "reauth", {
+          current: form.elements[0].value,
+          code: form.elements[1].value,
+        });
+        if (!dialog.open) return;
+        if (generate) {
+          form.replaceChildren();
+          const block = document.createElement("pre");
+          block.style.whiteSpace = "pre-wrap";
+          block.style.overflowWrap = "anywhere";
+          block.textContent = result.codes.join("\n");
+          const close = document.createElement("button");
+          close.type = "button";
+          close.textContent = translate("Close");
+          close.onclick = () => dialog.close();
+          form.append(
+            translate("Save these codes now. They will only appear once."),
+            block,
+            close,
+          );
+        } else {
+          resolve(true);
+          dialog.close();
+        }
+      } catch (err) {
+        form.querySelector("[role=alert]").textContent = translate(err.message);
+      } finally {
+        submit.disabled = false;
+      }
+    };
+    dialog.showModal();
+  });
+}
+async function activeSessions() {
+  const result = await post("sessions");
+  const dialog = document.createElement("dialog");
+  dialog.className = "confirmation";
+  dialog.innerHTML =
+    "<h2>" +
+    translate("Active sessions") +
+    "</h2><p>" +
+    translate("Last active") +
+    "</p>";
+  for (const row of result.sessions) {
+    const line = document.createElement("p");
+    line.textContent = new Date(row.active * 1000).toLocaleString() + " ";
+    if (row.current) line.append(translate("This session"));
+    else {
+      const button = document.createElement("button");
+      button.textContent = translate("Sign out");
+      button.onclick = async () => {
+        await post("revoke_session", { id: row.id });
+        line.remove();
+      };
+      line.append(button);
+    }
+    dialog.append(line);
+  }
+  const close = document.createElement("button");
+  close.textContent = translate("Close");
+  close.onclick = () => dialog.close();
+  dialog.append(close);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function securityDialog(enroll = false) {
   const dialog = document.createElement("dialog");
   dialog.className = "confirmation";
@@ -837,6 +944,10 @@ function renderNavigation() {
     ...(state.hasAuthenticator
       ? []
       : [["Set up authenticator", () => securityDialog(true)]]),
+    ["Active sessions", activeSessions],
+    ...(state.hasAuthenticator
+      ? [["Replace recovery codes", () => verifySecurity(true)]]
+      : []),
     ["Sign out", signOut],
   ]);
   markNavigation();
@@ -1970,7 +2081,15 @@ function account(id, readOnly = false) {
         : translate("New account")) +
     "</legend>" +
     (id
-      ? esc(a.username)
+      ? esc(a.username) +
+        (a.preferences__temporary_until
+          ? input(
+              "password",
+              translate("Replace temporary password (optional)"),
+              "",
+              "password",
+            )
+          : "")
       : input("username", translate("Username")) +
         input("password", translate("Temporary password"), "", "password")) +
     '<select id=role><option value="visitor">' +

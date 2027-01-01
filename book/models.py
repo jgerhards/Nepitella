@@ -14,6 +14,8 @@ class Preferences(models.Model):
     favorites = models.ManyToManyField("Recipe", blank=True, related_name="+")
     to_try = models.ManyToManyField("Recipe", blank=True, related_name="+")
     user = models.OneToOneField(User, on_delete=models.CASCADE)
+    recovery = models.JSONField(default=list)
+    temporary_until = models.DateTimeField(null=True)
     secret = models.TextField(blank=True)
     last = models.BigIntegerField(default=-1)
     language = models.CharField(max_length=2, default="en")

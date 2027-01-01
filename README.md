@@ -100,7 +100,7 @@ Open a published recipe and select **☆ Favorite** to save it. Use the adjacent
 
 Use **Lists → Add new** to create a private list, then use the arrow beside Favorite in a recipe to add or remove it. Names must be unique within your account regardless of capitalization or extra spaces. **Lists → Manage** lets you rename, copy or delete custom lists. Favorites is permanent. Every account starts with **To try**, which you can rename or delete. Each list has a read-only category tree showing just its recipes and their folders. A copy starts with the recipes you can currently see and has independent membership. Deleting a list leaves the recipes intact.
 
-Publishing opens the recipe for reading if it is visible under your current preferences. **More** contains Export and, for maintainers, Edit, Copy and History. The gear opens Preferences, a demo notice for password changes and Sign out.
+Publishing opens the recipe for reading if it is visible under your current preferences. **More** contains Export and, for maintainers, Edit, Copy and History. The gear opens Preferences, password changes, active sessions, recovery codes and Sign out.
 
 Bookmark a screen such as `/preferences/`, `/management/accounts/` or `/recipes/12/` to open it again. Reload restores the current screen. Search filters, portions and cooking position stay in the tab’s history entry and are omitted from copied links. Save edits before refreshing. Access still depends on the signed-in account.
 Use **Sort by** in any search to order each result group by name, date added or last edit, in either direction. Unknown dates appear last. The category tree sits at the left edge on the landing page and recipe list. On small screens, tap Categories above the list to expand it.
@@ -233,4 +233,10 @@ Folders and recipes are sorted alphabetically, with recipes above subfolders. Ho
 
 Open the settings gear and choose **Change password**. Enter your current password and confirm the new one. With two-factor authentication, use a fresh authenticator code and at least 8 characters. Otherwise use at least 15 characters, including for temporary passwords. Up to 256 characters are allowed, including spaces. Common passwords are rejected. Existing passwords remain valid.
 
-Maintainers enroll at sign-in. Visitors can choose **Set up authenticator** under the gear. Enter your password, scan the QR code or enter the key in an authenticator app such as Google Authenticator, then confirm a six-digit code within five minutes. Keep your authenticator accessible. There are no self-service recovery codes yet. Both changes end other sessions.
+Every account needs an authenticator app. At first sign-in choose your app, scan the QR code or enter its key and confirm within five minutes. New temporary passwords expire in 24 hours and must be changed during setup. Managers can reissue them under Accounts before enrollment. Existing passwords are preserved.
+
+Store the eight recovery codes offline. Existing users should select **Settings → Replace recovery codes** now. If you lose your phone, select **Lost your device?** at login, enter your password and a recovery code, then enroll a replacement. Completing recovery invalidates all old codes, the previous authenticator and other sessions. Without a code and password, self-service recovery is unavailable.
+
+**Settings → Active sessions** lets you sign out another session. Sessions expire after an hour without server requests or twelve hours total. Administrative changes and remote sign-out require verification within five minutes.
+
+Password checks run locally. For additional known-compromised passwords, mount a restricted read-only index and set BREACHED_PASSWORD_FILE in the web container to its path. Supply a curated list of SHA-256 digests of UTF-8 passwords, one hexadecimal digest per line. Restart to refresh it. Size the list for available memory. No password is sent to external services.

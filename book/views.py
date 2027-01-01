@@ -3,9 +3,11 @@ import hashlib
 import io
 import json
 import re
+import secrets
 import time
 import uuid
 import zlib
+from datetime import timedelta
 from pathlib import Path
 
 import jsonpatch
@@ -16,6 +18,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import CommonPasswordValidator
+from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
@@ -25,6 +28,8 @@ from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, re_path
+from django.utils import timezone
+from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image
@@ -58,10 +63,21 @@ cipher = Fernet(
 common_passwords = CommonPasswordValidator()
 
 
+def compromised(value):
+    # The optional local index contains one SHA-256 digest per line.
+    digest = hashlib.sha256(value.encode()).hexdigest()
+    if digest in settings.BREACHED_DIGESTS:
+        return True
+    # Also screen common passwords with a short year or punctuation suffix.
+    base = re.sub(r"[!@#$%?0-9]{1,6}$", "", value.strip())
+    return len(base) >= 8 and base.casefold() in common_passwords.passwords
+
+
 def acceptable(value, mfa):
     if (
         not (8 if mfa else 15) <= len(value) <= 256
         or not value.strip()
+        or compromised(value)
         or "\x00" in value
     ):
         return False
@@ -83,8 +99,71 @@ def attempt_key(name):
     return "login-" + digest.hex()
 
 
+def session_guard(get_response):
+    def guard(r):
+        if r.user.is_authenticated and r.path != "/login/":
+            now = int(timezone.now().timestamp())
+            if not r.session.get("verified"):
+                logout(r)
+                if r.path == "/api/":
+                    return HttpResponse(status=403)
+                return redirect("/login/")
+            if now - r.session.get("active_at", now) >= 3600 or now >= r.session.get(
+                "absolute_end", now + 43200
+            ):
+                logout(r)
+                return redirect("/login/")
+            if now - r.session.get("active_at", 0) >= 60:
+                r.session["active_at"] = now
+        return get_response(r)
+
+    return guard
+
+
+def token_id(value):
+    return salted_hmac("account-token", value, algorithm="sha256").hexdigest()
+
+
+def sessions(user):
+    for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        data = row.get_decoded()
+        if (
+            data.get("_auth_user_id") == str(user.pk)
+            and data.get("_auth_user_hash") == user.get_session_auth_hash()
+            and data.get("active_at", time.time()) > time.time() - 3600
+            and data.get("absolute_end", time.time() + 1) > time.time()
+        ):
+            yield row, data
+
+
+def codes_for(pref):
+    codes = [secrets.token_hex(16) for _ in range(8)]
+    pref.recovery = [token_id(c) for c in codes]
+    pref.save(update_fields=["recovery"])
+    return codes
+
+
+def source_limited(r):
+    # Count requests from the socket peer only, never client-supplied headers.
+    key = (
+        "peer-"
+        + token_id(r.META.get("REMOTE_ADDR", ""))
+        + "-"
+        + str(int(time.time()) // 300)
+    )
+    attempt_key(key)
+    if cache.add(key, 1, 310):
+        return False
+    try:
+        return cache.incr(key) > 60
+    except ValueError:
+        return True
+
+
 @never_cache
 def security(r, action):
+    if source_limited(r):
+        return HttpResponse(status=429)
     key = attempt_key(r.user.username)
     if cache.get(key, 0) >= 8:
         return HttpResponse("Try again in five minutes", status=429)
@@ -114,7 +193,10 @@ def security(r, action):
         return JsonResponse(
             {"qr": base64.b64encode(buf.getvalue()).decode(), "manual": secret}
         )
-    if action == "change_password":
+    if action in ("reauth", "recovery_codes") and pref.secret:
+        encrypted = pref.secret
+        value = current
+    elif action == "change_password":
         value = r.POST.get("new", "")
         if (
             value != r.POST.get("confirm")
@@ -148,6 +230,12 @@ def security(r, action):
         pref.last = tick
         pref.save(update_fields=["secret", "last"])
         r.session["verified"] = True
+    r.session["fresh"] = now
+    if action in ("reauth", "recovery_codes"):
+        cache.delete(key)
+        return JsonResponse(
+            {"codes": codes_for(pref)} if action == "recovery_codes" else {"ok": True}
+        )
     user.set_password(value)
     user.save(update_fields=["password"])
     r.session.pop(slot, None)
@@ -163,52 +251,118 @@ def signin(r):
     if r.method == "POST":
         name = r.POST.get("username", "")
         name = User.normalize_username(name)
+        if source_limited(r):
+            return HttpResponse(status=429)
         key = attempt_key(name)
         if cache.get(key, 0) >= 8:
             return HttpResponse("Try again in five minutes", status=429)
-        user = authenticate(r, username=name, password=r.POST.get("password", ""))
+        password = r.POST.get("password", "")
+        user = authenticate(r, username=name, password=password)
         if user:
+            authenticated_hash = user.password
+            user = User.objects.select_for_update().get(pk=user.pk)
             pref, _ = Preferences.objects.select_for_update().get_or_create(user=user)
-            if user.is_staff or pref.secret:
-                if pref.secret:
-                    secret = cipher.decrypt(pref.secret.encode()).decode()
-                else:
-                    secret = cipher.decrypt(
-                        r.session.setdefault(
-                            "setup_" + str(user.pk),
-                            cipher.encrypt(pyotp.random_base32().encode()).decode(),
-                        ).encode()
-                    ).decode()
-                    buf = io.BytesIO()
-                    qrcode.make(
-                        pyotp.TOTP(secret).provisioning_uri(
-                            name, issuer_name="Nepitella"
-                        )
-                    ).save(buf, format="PNG")
-                    context["qr"] = base64.b64encode(buf.getvalue()).decode()
-                tick = int(time.time() / 30)
-                if tick <= pref.last or not pyotp.TOTP(secret).verify(
-                    r.POST.get("code", ""), for_time=tick * 30
+            if not user.is_active or user.password != authenticated_hash:
+                return HttpResponse(status=403)
+            if pref.temporary_until and pref.temporary_until <= timezone.now():
+                context["expired"] = True
+                return render(r, "login.html", context)
+            now = int(time.time())
+            slot = "setup_" + str(user.pk)
+            code = r.POST.get("code", "").strip()
+            recovery = token_id(r.POST.get("recovery", "").strip())
+            pending = r.session.get("pending", {})
+            valid = (
+                pending.get("until", 0) > now
+                and pending.get("user") == user.pk
+                and pending.get("binding") == token_id(user.password + pref.secret)
+            )
+            replacing = bool(pref.secret) and (
+                recovery in pref.recovery
+                or (valid and pending.get("recovery") in pref.recovery)
+            )
+            setup = not pref.secret or replacing
+            if setup:
+                if not valid or (
+                    replacing and pending.get("recovery") not in pref.recovery
                 ):
-                    cache.set(key, cache.get(key, 0) + 1, 300)
-                    return render(
-                        r,
-                        "login.html",
-                        dict(
-                            context,
-                            name=name,
-                            error="Enter a fresh authenticator code and repeat your password.",
-                        ),
-                    )
+                    secret = pyotp.random_base32()
+                    r.session[slot] = cipher.encrypt(secret.encode()).decode()
+                    r.session["pending"] = {
+                        "until": now + 300,
+                        "user": user.pk,
+                        "binding": token_id(user.password + pref.secret),
+                        "recovery": recovery,
+                    }
+                secret = cipher.decrypt(r.session[slot].encode()).decode()
+                buf = io.BytesIO()
+                qrcode.make(
+                    pyotp.TOTP(secret).provisioning_uri(name, issuer_name="Nepitella")
+                ).save(buf, format="PNG")
+                context.update(
+                    qr=base64.b64encode(buf.getvalue()).decode(),
+                    manual=secret,
+                    temporary=bool(pref.temporary_until),
+                )
+            else:
+                secret = cipher.decrypt(pref.secret.encode()).decode()
+            context["name"] = name
+            tick = now // 30
+            if not code and setup and not valid:
+                return render(r, "login.html", context)
+            if (
+                (not setup and tick <= pref.last)
+                or not re.fullmatch("[0-9]{6}", code)
+                or not pyotp.TOTP(secret).verify(code, for_time=now)
+            ):
+                cache.set(key, cache.get(key, 0) + 1, 300)
+                context["error"] = (
+                    "Enter a fresh authenticator code and repeat your password."
+                )
+                return render(r, "login.html", context)
+            if pref.temporary_until:
+                value = r.POST.get("new", "")
+                if (
+                    not acceptable(value, True)
+                    or value == password
+                    or value != r.POST.get("confirm")
+                ):
+                    context["invalid"] = True
+                    return render(r, "login.html", context)
+                user.set_password(value)
+                pref.temporary_until = None
+            elif replacing:
+                user.set_password(password)
+            if setup:
+                user.save(update_fields=["password"])
                 pref.secret = cipher.encrypt(secret.encode()).decode()
-                pref.last = tick
-                pref.save()
-                r.session.pop("setup_" + str(user.pk), None)
+            pref.last = tick
+            pref.save()
+            r.session.pop(slot, None)
+            r.session.pop("pending", None)
             cache.delete(key)
             login(r, user)
-            r.session["verified"] = bool(pref.secret)
+            r.session.update(
+                {
+                    "verified": True,
+                    "fresh": now,
+                    "active_at": now,
+                    "absolute_end": now + 43200,
+                }
+            )
             target = r.GET.get("next", "")
-            return redirect(target if re.fullmatch(PAGE_PATH, target) else "/")
+            target = target if re.fullmatch(PAGE_PATH, target) else "/"
+            if setup:
+                return render(
+                    r,
+                    "login.html",
+                    {
+                        "german": context["german"],
+                        "codes": codes_for(pref),
+                        "target": target,
+                    },
+                )
+            return redirect(target)
         cache.set(key, cache.get(key, 0) + 1, 300)
         context["error"] = "Sign-in failed"
     return render(r, "login.html", context)
@@ -402,7 +556,44 @@ def api(r):
     if user.is_staff and not r.session.get("verified"):
         raise PermissionDenied
     action = r.POST["action"]
-    if action in ("begin_authenticator", "confirm_authenticator", "change_password"):
+    if action in ("account", "backup_schedule", "demo_reset"):
+        if not user.is_staff or not (
+            user.is_superuser or (action == "account" and pref.manager)
+        ):
+            raise PermissionDenied
+    if action == "sessions":
+        return JsonResponse(
+            {
+                "sessions": [
+                    {
+                        "id": token_id(row.session_key),
+                        "current": row.session_key == r.session.session_key,
+                        "active": data.get("active_at", 0),
+                    }
+                    for row, data in sessions(user)
+                ]
+            }
+        )
+    if (
+        action in ("account", "backup_schedule", "demo_reset", "revoke_session")
+        and time.time() - r.session.get("fresh", 0) > 300
+    ):
+        return HttpResponse(status=428)
+    if action == "revoke_session":
+        for row, _ in sessions(user):
+            if row.session_key != r.session.session_key and token_id(
+                row.session_key
+            ) == r.POST.get("id"):
+                row.delete()
+                return JsonResponse({"ok": True})
+        raise PermissionDenied
+    if action in (
+        "reauth",
+        "recovery_codes",
+        "begin_authenticator",
+        "confirm_authenticator",
+        "change_password",
+    ):
         return security(r, action)
     manage_languages = user.is_superuser or (user.is_staff and pref.manage_languages)
     manager = user.is_superuser or (user.is_staff and pref.manager)
@@ -476,6 +667,7 @@ def api(r):
                         "is_active",
                         "is_superuser",
                         "preferences__review",
+                        "preferences__temporary_until",
                         "preferences__manager",
                         "preferences__manage_languages",
                     )
@@ -589,11 +781,16 @@ def api(r):
         )
     if action == "account" and manager:
         if r.POST.get("id"):
-            account = get_object_or_404(User, pk=r.POST["id"], is_superuser=False)
+            account = get_object_or_404(
+                User.objects.select_for_update(), pk=r.POST["id"], is_superuser=False
+            )
             if account == user:
                 raise PermissionDenied
         else:
-            if not r.POST.get("password", "").strip() or not r.POST["username"].strip():
+            name = User.normalize_username(r.POST.get("username", "").strip())
+            if not name or len(name) > 150 or not name.isprintable():
+                return HttpResponse("Enter a valid username.", status=400)
+            if not r.POST.get("password", "").strip():
                 return HttpResponse(
                     "Enter a username and a temporary password.", status=400
                 )
@@ -602,17 +799,34 @@ def api(r):
                     "Use an uncommon temporary password of 15 to 256 characters.",
                     status=400,
                 )
-            if User.objects.filter(username=r.POST["username"]).exists():
+            if User.objects.filter(username=name).exists():
                 return HttpResponse("Name taken", status=409)
-            account = User.objects.create_user(
-                r.POST["username"], password=r.POST["password"]
-            )
+            account = User.objects.create_user(name, password=r.POST["password"])
+        if r.POST.get("id"):
+            if r.POST.get("password"):
+                if (
+                    not acceptable(r.POST["password"], False)
+                    or Preferences.objects.filter(user=account)
+                    .exclude(secret="")
+                    .exists()
+                ):
+                    return HttpResponse(
+                        "Cannot reissue this temporary password.", status=400
+                    )
+                account.set_password(r.POST["password"])
+            for row, _ in sessions(User.objects.get(pk=account.pk)):
+                row.delete()
         account.is_staff = r.POST["role"] == "maintainer"
         account.is_active = r.POST["active"] == "yes"
         account.save()
         Preferences.objects.update_or_create(
             user=account,
             defaults={
+                **(
+                    {"temporary_until": timezone.now() + timedelta(hours=24)}
+                    if r.POST.get("password")
+                    else {}
+                ),
                 "manage_languages": account.is_staff
                 and r.POST.get("manageLanguages") == "yes",
                 "manager": account.is_staff and r.POST["manager"] == "yes",
