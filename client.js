@@ -761,11 +761,9 @@ function renderNavigation() {
   };
 }
 function closeMenus(except) {
-  el("nav")
-    .querySelectorAll(".manageMenu")
-    .forEach((menu) => {
-      if (menu !== except) menu.closeMenu?.();
-    });
+  document.querySelectorAll(".manageMenu").forEach((menu) => {
+    if (menu !== except) menu.closeMenu?.();
+  });
 }
 function bindHeaderMenu(menu, view) {
   const toggle = menu.querySelector(".manageToggle"),
@@ -790,6 +788,7 @@ function bindHeaderMenu(menu, view) {
       : Math.min(0, innerHeight - 8 - box.top - dict.offsetHeight) + "px";
   }
   function show(open, touch = false) {
+    if (!open) delete menu.dataset.pinned;
     if (panel.id === "manageChoices") {
       panel.querySelector(".mobileOverview")?.remove();
       if (open && touch) {
@@ -806,7 +805,9 @@ function bindHeaderMenu(menu, view) {
     if (!open) return;
     closeMenus(menu);
     const box = menu.getBoundingClientRect();
-    if (panel.id !== "accountChoices" && panel.id !== "marksChoices")
+    if (
+      !["accountChoices", "marksChoices", "homeListChoices"].includes(panel.id)
+    )
       panel.style.left =
         Math.max(
           8 - box.left,
@@ -825,12 +826,11 @@ function bindHeaderMenu(menu, view) {
   };
   toggle.onclick = (e) => {
     if (!view) {
-      show(
-        panel.hidden ||
-          (panel.id === "accountChoices" &&
-            (e.pointerType || pointer) === "mouse" &&
-            e.detail > 0),
-      );
+      if (panel.id === "accountChoices") {
+        const pin = !menu.dataset.pinned;
+        if (pin) menu.dataset.pinned = "yes";
+        show(pin);
+      } else show(panel.hidden);
       pointer = "";
       return;
     }
@@ -852,6 +852,7 @@ function bindHeaderMenu(menu, view) {
   menu.onpointerenter = (e) => {
     if (
       (view || panel.id === "accountChoices") &&
+      !document.querySelector("#accountMenu [data-pinned]") &&
       e.pointerType === "mouse" &&
       panel.hidden
     )
@@ -861,6 +862,7 @@ function bindHeaderMenu(menu, view) {
     if (
       (view || panel.id === "accountChoices") &&
       e.pointerType === "mouse" &&
+      !menu.dataset.pinned &&
       !panel.contains(document.activeElement)
     )
       show(false);
@@ -925,7 +927,7 @@ function bindHeaderMenu(menu, view) {
   };
 }
 document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest(".manageMenu")) closeMenus();
+  closeMenus(e.target.closest(".manageMenu"));
 });
 let menuWidth = innerWidth;
 window.addEventListener("resize", () => {
@@ -4104,15 +4106,18 @@ function renderMarks() {
   membershipButtons();
 }
 let pendingMembership = null;
-function membershipButtons() {
-  const id = current.id;
+function membershipButtons(id = current.id, panel = null) {
   for (const [key, label] of listEntries()) {
-    const button = el("mark-" + key);
+    const button = panel
+      ? panel.querySelector('[data-list="' + key + '"]')
+      : el("mark-" + key);
+    if (!button) continue;
     const marked = state.lists?.[key]?.includes(id) ?? false;
     button.setAttribute("aria-pressed", String(marked));
-    button.textContent =
-      (key === "favorites" ? (marked ? "★ " : "☆ ") : marked ? "✓ " : "") +
-      (key === "favorites" ? translate("Favorite") : label);
+    button.textContent = panel
+      ? (marked ? "✓ " : "") + label
+      : (key === "favorites" ? (marked ? "★ " : "☆ ") : marked ? "✓ " : "") +
+        (key === "favorites" ? translate("Favorite") : label);
     button.disabled = !!pendingMembership;
     button.onclick = async () => {
       if (pendingMembership) return;
@@ -4127,14 +4132,18 @@ function membershipButtons() {
           if (marked) ids.delete(id);
           else ids.add(id);
           lists[key] = [...ids];
+          if (el("homeContent")) renderHome();
           feedback("Changes saved");
         })
         .catch((error) => showError(error.message))
         .finally(() => {
           pendingMembership = null;
           if (el("mark-favorites")) membershipButtons();
+          const treePanel = el("treeLists");
+          if (treePanel)
+            membershipButtons(Number(treePanel.dataset.recipe), treePanel);
         });
-      membershipButtons();
+      membershipButtons(id, panel);
       await pendingMembership;
     };
   }
@@ -5591,7 +5600,93 @@ function treeDialog(title, body, anchor) {
     dialog.querySelector("input")?.select();
   });
 }
-function positionTreeMenu(menu, { button, x, y }, signal) {
+function bindTreeLists(menu, id) {
+  const trigger = menu.querySelector('button[value="Lists"]');
+  trigger.type = "button";
+  trigger.setAttribute("aria-controls", "treeLists");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.textContent += " ▸";
+  const panel = document.createElement("div");
+  panel.id = "treeLists";
+  panel.dataset.recipe = id;
+  panel.hidden = true;
+  menu.append(panel);
+  const back = document.createElement("button");
+  back.textContent = "← " + translate("Back");
+  back.className = "treeListBack";
+  panel.append(back);
+  for (const [key] of listEntries()) {
+    const button = document.createElement("button");
+    button.dataset.list = key;
+    panel.append(button);
+  }
+  membershipButtons(id, panel);
+  function close() {
+    panel.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    menu.classList.remove("listDrill");
+  }
+  function open() {
+    if (!panel.hidden) return;
+    panel.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    const rect = menu.getBoundingClientRect(),
+      start = trigger.getBoundingClientRect();
+    const width = panel.offsetWidth;
+    const right = rect.right + width <= innerWidth - 8;
+    if (innerWidth <= 600 || (!right && rect.left < width + 8)) {
+      menu.classList.add("listDrill");
+      menu.style.left =
+        Math.max(8, Math.min(rect.left, innerWidth - menu.offsetWidth - 8)) +
+        "px";
+      menu.style.top =
+        Math.max(8, Math.min(rect.top, innerHeight - menu.offsetHeight - 8)) +
+        "px";
+    } else {
+      panel.style.left =
+        (right ? rect.right - 6 : rect.left - width + 6) + "px";
+      panel.style.top =
+        Math.max(
+          8,
+          Math.min(start.top - 5, innerHeight - panel.offsetHeight - 8),
+        ) + "px";
+    }
+  }
+  back.onclick = () => {
+    close();
+    trigger.focus();
+  };
+  trigger.onpointerenter = (e) => {
+    if (e.pointerType === "mouse") open();
+  };
+  trigger.onclick = () => {
+    open();
+    panel.querySelector("[data-list]").focus();
+  };
+  menu.onpointerleave = (e) => {
+    if (
+      e.pointerType === "mouse" &&
+      !panel.contains(document.activeElement) &&
+      !menu.classList.contains("listDrill")
+    )
+      close();
+  };
+  menu.querySelector("form").onpointerover = (e) => {
+    if (e.target.closest("button") && e.target !== trigger) close();
+  };
+  menu.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" && e.target === trigger) {
+      e.preventDefault();
+      trigger.click();
+    } else if (!panel.hidden && ["ArrowLeft", "Escape"].includes(e.key)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      back.click();
+    }
+  });
+}
+function positionTreeMenu(menu, { button, x, y, recipeId }, signal) {
+  if (recipeId) bindTreeLists(menu, recipeId);
   const rect = button.getBoundingClientRect();
   menu.show();
   const width = menu.offsetWidth,
@@ -5627,7 +5722,13 @@ function positionTreeMenu(menu, { button, x, y }, signal) {
     }
     if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
-    const items = [...menu.querySelectorAll("button")];
+    const panel = menu.querySelector("#treeLists");
+    const items =
+      panel &&
+      !panel.hidden &&
+      (panel.contains(e.target) || menu.classList.contains("listDrill"))
+        ? [...panel.querySelectorAll("[data-list]")]
+        : [...menu.querySelectorAll("form button")];
     const index = items.indexOf(document.activeElement);
     const next =
       e.key === "Home"
@@ -5637,6 +5738,7 @@ function positionTreeMenu(menu, { button, x, y }, signal) {
           : (index + items.length + (e.key === "ArrowUp" ? -1 : 1)) %
             items.length;
     items[next].focus({ preventScroll: true });
+    items[next].scrollIntoView?.({ block: "nearest" });
   };
   menu.querySelector("button").focus({ preventScroll: true });
 }
@@ -5695,9 +5797,13 @@ async function treeRecipeMenu(row, path, anchor) {
   const actions = [
     "Open",
     ...(state.staff ? ["Edit", "Copy recipe"] : []),
+    "Lists",
     ...(state.manager ? ["Rename", "Delete"] : []),
   ];
-  const { action } = await treeActions(row.data.title, actions, anchor);
+  const { action } = await treeActions(row.data.title, actions, {
+    ...anchor,
+    recipeId: row.id,
+  });
   if (action === "Open") return read(row.id);
   if (action === "Edit" && state.staff) return edit(row.id);
   if (action === "Copy recipe" && state.staff) return copyRecipe(row);

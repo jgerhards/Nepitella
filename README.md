@@ -94,6 +94,8 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 
 ## Finding content
 
+In the main category tree, open a recipe’s context menu and hover over **Lists** or tap it. Select a list to add or remove the recipe. Checkmarks show membership. Use the left arrow or Escape to return. Trees inside personal lists remain read-only.
+
 Open a published recipe and select **☆ Favorite** to save it. Use the adjacent arrow to toggle membership in your other lists. Select the same option again to remove it. Both lists are private to your account. The home page shows Favorites, your featured list and a **My lists** menu. In the header, **Lists → View** opens all your lists with search and sorting.
 
 Use **Lists → Add new** to create a private list, then use the arrow beside Favorite in a recipe to add or remove it. Names must be unique within your account regardless of capitalization or extra spaces. **Lists → Manage** lets you rename, copy or delete custom lists. Favorites is permanent. Every account starts with **To try**, which you can rename or delete. Each list has a read-only category tree showing just its recipes and their folders. A copy starts with the recipes you can currently see and has independent membership. Deleting a list leaves the recipes intact.

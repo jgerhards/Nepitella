@@ -894,8 +894,8 @@ test("Recipe context actions rename and retain the standard delete decision", as
   const { w, d, requests, button } = await treeFixture(t);
   button.dispatchEvent(new w.MouseEvent("contextmenu"));
   assert.deepEqual(
-    Array.from(d.querySelectorAll("dialog button"), (b) => b.value),
-    ["Open", "Edit", "Copy recipe", "Rename", "Delete", "cancel"],
+    Array.from(d.querySelectorAll("dialog form button"), (b) => b.value),
+    ["Open", "Edit", "Copy recipe", "Lists", "Rename", "Delete", "cancel"],
   );
   d.querySelector("dialog").close("Rename");
   await waitFor(() => d.querySelector("#treeName"));
@@ -912,7 +912,7 @@ test("Recipe context actions rename and retain the standard delete decision", as
   d.querySelector("dialog").close("cancel");
   assert.equal(requests.length, 1);
 });
-test("Touch scroll cancels the long press and visitors only get Open", async (t) => {
+test("Touch scroll cancels the long press and visitors only get Open and Lists", async (t) => {
   const { w, d } = await treeFixture(t);
   w.fixture.staff = false;
   w.fixture.manager = false;
@@ -929,8 +929,8 @@ test("Touch scroll cancels the long press and visitors only get Open", async (t)
   button.dispatchEvent(release);
   assert.equal(release.defaultPrevented, true);
   assert.deepEqual(
-    Array.from(d.querySelectorAll("dialog button"), (b) => b.value),
-    ["Open", "cancel"],
+    Array.from(d.querySelectorAll("dialog form button"), (b) => b.value),
+    ["Open", "Lists", "cancel"],
   );
   d.querySelector("dialog").close("cancel");
 });
@@ -1615,4 +1615,68 @@ test("List trees keep only matching paths, read-only previews and uncategorized 
   }
   await w.api.library(false, false, "to-try");
   assert.equal(d.querySelectorAll("#folders details").length, 0);
+});
+
+test("Pinned settings survives pointer leave and closes on outside press", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.library(false, true);
+  const gear = d.querySelector("#accountMenu .manageMenu"),
+    panel = d.querySelector("#accountChoices");
+  gear.onpointerenter({ pointerType: "mouse" });
+  gear.querySelector("button").click();
+  gear.onpointerleave({ pointerType: "mouse" });
+  d.querySelector("#nav .manageMenu").onpointerenter({ pointerType: "mouse" });
+  assert.equal(panel.hidden, false);
+  d.querySelector("h1").dispatchEvent(
+    new w.Event("pointerdown", { bubbles: true }),
+  );
+  assert.equal(panel.hidden, true);
+  gear.querySelector("button").click();
+  gear.querySelector("button").click();
+  assert.equal(panel.hidden, true);
+});
+test("Recipe tree lists support hover, repeated toggles, keyboard return and mobile back", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.staff = false;
+  w.fixture.manager = false;
+  w.fixture.listNames = { "list-8": "<b>Lunch</b>" };
+  w.fixture.lists = { favorites: [], "to-try": [7], "list-8": [] };
+  await w.api.library(false, true);
+  const calls = [];
+  w.request = async (action, data) => {
+    calls.push([action, data.id, data.list, data.enabled]);
+    return { ok: true };
+  };
+  d.querySelector(".treeRecipe").dispatchEvent(new w.MouseEvent("contextmenu"));
+  const trigger = d.querySelector("[value=Lists]"),
+    panel = d.querySelector("#treeLists");
+  assert.ok(panel.hidden);
+  trigger.onpointerenter({ pointerType: "mouse" });
+  assert.equal(panel.hidden, false);
+  assert.equal(panel.querySelector("b"), null);
+  assert.equal(
+    panel.querySelector('[data-list="to-try"]').getAttribute("aria-pressed"),
+    "true",
+  );
+  await panel.querySelector('[data-list="favorites"]').onclick();
+  assert.match(d.querySelector(".homeLinks").textContent, /Favorites1 recipe/);
+  await panel.querySelector('[data-list="to-try"]').onclick();
+  await panel.querySelector('[data-list="list-8"]').onclick();
+  assert.deepEqual(calls, [
+    ["membership", 7, "favorites", "yes"],
+    ["membership", 7, "to-try", "no"],
+    ["membership", 7, "list-8", "yes"],
+  ]);
+  assert.equal(panel.hidden, false);
+  panel.dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  assert.ok(panel.hidden);
+  assert.equal(d.activeElement, trigger);
+  w.innerWidth = 360;
+  trigger.click();
+  assert.ok(d.querySelector(".treeContext.listDrill"));
+  panel.querySelector(".treeListBack").click();
+  assert.ok(panel.hidden);
 });
