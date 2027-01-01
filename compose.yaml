@@ -15,7 +15,7 @@ services:
       retries: 10
   backup-reset:
     profiles: [demo]
-    build: .
+    build: {context: ., target: profile1}
     user: "1000:10001"
     command: ["python", "-m", "book.backup_reset"]
     network_mode: none
@@ -44,7 +44,7 @@ services:
     cpus: 1.0
     mem_limit: 768m
     pids_limit: 128
-    build: .
+    build: {context: ., target: "profile${NEPITELLA_DEMO_RESET:-0}"}
     restart: unless-stopped
     environment:
       NEPITELLA_DEMO_RESET: "${NEPITELLA_DEMO_RESET:-0}"

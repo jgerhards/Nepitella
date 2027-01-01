@@ -80,6 +80,25 @@ class ControlTests(TestCase):
             [],
         )
 
+    def test_backup_schedule(self):
+        self.assertEqual(self.api("load").json()["backupHour"], 3)
+        for hour in ("", "24", "-1", "1;exit"):
+            self.assertEqual(self.api("backup_schedule", hour=hour).status_code, 400)
+        for hour in (0, 23):
+            self.assertEqual(self.api("backup_schedule", hour=hour).status_code, 200)
+            self.assertEqual(self.api("load").json()["backupHour"], hour)
+        self.verify(self.other)
+        self.assertIsNone(self.api("load").json()["backupHour"])
+        self.assertEqual(self.api("backup_schedule", hour=4).status_code, 403)
+        self.verify(self.admin)
+        self.assertEqual(self.api("load").json()["backupHour"], 23)
+
+    @override_settings(DEMO_RESET=True)
+    def test_missing_demo_module_disables_reset(self):
+        with patch("book.management_api.Path.is_file", return_value=False):
+            self.assertFalse(self.api("load").json()["canReset"])
+            self.assertEqual(self.api("demo_reset", stage="first").status_code, 403)
+
     def test_reset_disabled(self):
         self.assertEqual(self.api("demo_reset", stage="first").status_code, 403)
 
