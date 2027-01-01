@@ -4,7 +4,7 @@
 
 - [ ] [#47 Redesign category selection in the recipe editor](https://github.com/jgerhards/Nepitella/issues/47). Near-term priority. Make choosing multiple nested paths easier on desktop and mobile.
 
-- [ ] [#27 Local translation service for recipes and selected dictionary terms](https://github.com/jgerhards/Nepitella/issues/27). Preserve original content, review translations by language and release model memory when idle.
+- [ ] [#27 Local translation service for recipes and selected dictionary terms](https://github.com/jgerhards/Nepitella/issues/27). Include ingredient names and their shopping aliases, falling back to the original name when a translation is missing. Preserve original content, review translations by language and release model memory when idle.
 - [ ] [#20 Support variations, shared steps and simultaneous cooking](https://github.com/jgerhards/Nepitella/issues/20)
 - [ ] [#21 Preserve recipe content when switching templates](https://github.com/jgerhards/Nepitella/issues/21)
 - [ ] [#22 Strengthen sign-in and temporary password handling](https://github.com/jgerhards/Nepitella/issues/22)
@@ -13,7 +13,7 @@
 
 ## Personal collections
 
-- [ ] Let users create their own named recipe groups, such as “Spanish night” with sangria and paella. Keep these separate from shared categories.
+- [ ] Let users create their own named recipe groups, such as “Spanish night” with sangria and paella. Allow an optional group description. Explore adding extra ingredients directly to a group, such as ice for the drinks. Decide separately whether users can share or publish groups. Keep these separate from shared categories.
 - [ ] Give each user a “Want to try” list separate from favorites.
 
 - [ ] Let each user mark and unmark favorite recipes and browse their favorites.
@@ -47,6 +47,7 @@
 - [ ] Improve multiword and fractional ingredient recognition. Add stable allocation IDs, rational scaling, compatible unit conversion, server checks and review for ambiguous mentions.
 - [ ] Suggest reusable ingredient notes and separate emphasis suggestions for temperatures.
 - [ ] Offer scaled recipe alternatives when whole ingredients prevent scaling.
+- [ ] Use ingredient dictionary aliases on shopping lists. Treat “saure Sahne” and “Sauerrahm” as the same ingredient when combining compatible quantities, and show both names to help shoppers recognize either label.
 - [ ] Add print-friendly recipe layouts and generate one shopping list from multiple recipes, using selected portions and combining compatible amounts.
 - [ ] Add portable recipe import and export with images.
 - [ ] Add browser regression coverage for clipboard, undo, timers, touch cooking and real-device preferences. Test keyboard and screen-reader access.
