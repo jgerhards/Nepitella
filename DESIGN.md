@@ -71,3 +71,7 @@ Compose selects profile0 by default. Only profile1 includes the reset implementa
 ## Release notes
 
 For every development-to-stable release, include user-facing changes in the homepage changelog in every supported interface language. Add new interface languages to changelog coverage from their first release onward. Test the rendered translations. Recipe language records alone do not add interface translations.
+
+## Self-service authentication
+
+Use the signed-in identity and verify current credentials under a row lock. PostgreSQL transaction advisory locks serialize per-name attempt updates across workers sharing the same cache. Enrollment holds an encrypted pending key in the session for five minutes. Store the verified time step to reject replay. Re-salt the password on activation and rotate the current session with Django's update_session_auth_hash. Other sessions fail their next authentication check.

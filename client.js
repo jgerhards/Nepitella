@@ -632,16 +632,107 @@ function markNavigation() {
       .querySelector('[aria-controls="' + section + 'Choices"]')
       ?.setAttribute("aria-current", "page");
 }
-function passwordDemo() {
+function securityDialog(enroll = false) {
   const dialog = document.createElement("dialog");
   dialog.className = "confirmation";
+  const title = enroll ? "Set up authenticator" : "Change password";
+  const field = (id, label, auto) =>
+    "<label>" +
+    translate(label) +
+    '<input required id="' +
+    id +
+    '" autocomplete="' +
+    auto +
+    '" ' +
+    (auto === "one-time-code"
+      ? 'inputmode="numeric" pattern="[0-9]{6}"'
+      : 'type="password"') +
+    "></label>";
   dialog.innerHTML =
-    '<form method="dialog"><p id=passwordNotice>' +
-    translate("Password changes are not available in this demo yet.") +
-    "</p><button class=primary autofocus>OK</button></form>";
-  dialog.setAttribute("aria-labelledby", "passwordNotice");
+    '<form><h2 id="securityTitle">' +
+    translate(title) +
+    "</h2>" +
+    field("securityCurrent", "Current password", "current-password") +
+    (enroll
+      ? '<div id="securityQR"></div>'
+      : "<p>" +
+        translate(
+          state.hasAuthenticator
+            ? "8–256 characters with 2FA."
+            : "15–256 characters without 2FA.",
+        ) +
+        " " +
+        translate("Use an uncommon passphrase. Other sessions will end.") +
+        "</p>" +
+        field("securityNew", "New password", "new-password") +
+        field("securityConfirm", "Confirm password", "new-password") +
+        (state.hasAuthenticator
+          ? field("securityCode", "Authenticator code", "one-time-code")
+          : "")) +
+    '<p role="alert"></p><button type="button">' +
+    translate("Cancel") +
+    '</button><button class="primary" type="submit">' +
+    translate(enroll ? "Show QR code" : "Change password") +
+    "</button></form>";
+  dialog.setAttribute("aria-labelledby", "securityTitle");
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
+  const form = dialog.querySelector("form"),
+    submit = form.querySelector("[type=submit]"),
+    error = form.querySelector("[role=alert]");
+  form.querySelector("[type=button]").onclick = () => dialog.close();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    error.textContent = "";
+    try {
+      const begin = enroll && !el("securityCode");
+      const result = await post(
+        enroll
+          ? begin
+            ? "begin_authenticator"
+            : "confirm_authenticator"
+          : "change_password",
+        {
+          current: val("securityCurrent"),
+          new: val("securityNew"),
+          confirm: val("securityConfirm"),
+          code: val("securityCode"),
+        },
+      );
+      if (begin) {
+        if (!dialog.open) return;
+        const box = el("securityQR");
+        box.innerHTML =
+          "<p>" +
+          translate(
+            "Scan or enter this key in your authenticator within five minutes. Other sessions will end.",
+          ) +
+          '</p><img width="200" alt="QR"><p style="overflow-wrap:anywhere"></p>' +
+          field("securityCode", "Authenticator code", "one-time-code");
+        box.querySelector("img").src = "data:image/png;base64," + result.qr;
+        box.querySelector("p:last-of-type").textContent = result.manual;
+        submit.textContent = translate("Activate");
+        el("securityCode").focus();
+        return;
+      }
+      if (enroll) {
+        state.hasAuthenticator = true;
+        renderNavigation();
+      }
+      dialog.close();
+      feedback("Changes saved");
+    } catch (err) {
+      error.textContent = translate(
+        err.message === "Request failed (429)"
+          ? "Try again in five minutes"
+          : err.message,
+      );
+    } finally {
+      submit.disabled = false;
+    }
+  };
   dialog.showModal();
 }
 function renderNavigation() {
@@ -742,7 +833,10 @@ function renderNavigation() {
   }
   menu("account", "Settings", null, [
     ["Preferences", preferences],
-    ["Change password", passwordDemo],
+    ["Change password", () => securityDialog()],
+    ...(state.hasAuthenticator
+      ? []
+      : [["Set up authenticator", () => securityDialog(true)]]),
     ["Sign out", signOut],
   ]);
   markNavigation();

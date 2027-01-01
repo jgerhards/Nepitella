@@ -13,10 +13,11 @@ import pyotp
 import qrcode
 from cryptography.fernet import Fernet
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import CommonPasswordValidator
 from django.core.cache import cache
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import connection, transaction
@@ -54,13 +55,115 @@ cipher = Fernet(
 )
 
 
+common_passwords = CommonPasswordValidator()
+
+
+def acceptable(value, mfa):
+    if (
+        not (8 if mfa else 15) <= len(value) <= 256
+        or not value.strip()
+        or "\x00" in value
+    ):
+        return False
+    try:
+        common_passwords.validate(value)
+    except ValidationError:
+        return False
+    return True
+
+
+def attempt_key(name):
+    digest = hashlib.sha256(name.encode()).digest()
+    # Serialize counter updates across both workers for this account.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(%s)",
+            [int.from_bytes(digest[:8], signed=True)],
+        )
+    return "login-" + digest.hex()
+
+
+@never_cache
+def security(r, action):
+    key = attempt_key(r.user.username)
+    if cache.get(key, 0) >= 8:
+        return HttpResponse("Try again in five minutes", status=429)
+    user = User.objects.select_for_update().get(pk=r.user.pk)
+    pref = Preferences.objects.select_for_update().get(user=user)
+    current = r.POST.get("current", "")
+
+    def failed():
+        cache.set(key, cache.get(key, 0) + 1, 300)
+        return HttpResponse("Check your password and use a fresh code.", status=400)
+
+    if (
+        not user.is_active
+        or user.password != r.user.password
+        or not user.check_password(current)
+    ):
+        return failed()
+    now = int(time.time())
+    slot = "enroll_" + str(user.pk)
+    if action == "begin_authenticator" and not pref.secret:
+        secret = pyotp.random_base32()
+        r.session[slot] = [cipher.encrypt(secret.encode()).decode(), now + 300]
+        buf = io.BytesIO()
+        qrcode.make(
+            pyotp.TOTP(secret).provisioning_uri(user.username, issuer_name="Nepitella")
+        ).save(buf, format="PNG")
+        return JsonResponse(
+            {"qr": base64.b64encode(buf.getvalue()).decode(), "manual": secret}
+        )
+    if action == "change_password":
+        value = r.POST.get("new", "")
+        if (
+            value != r.POST.get("confirm")
+            or value == current
+            or not acceptable(value, bool(pref.secret))
+        ):
+            return HttpResponse(
+                "Choose a different, uncommon password and confirm it.", status=400
+            )
+        encrypted = pref.secret
+    elif action == "confirm_authenticator" and not pref.secret:
+        encrypted, expiry = r.session.get(slot, ("", 0))
+        if now >= expiry:
+            return HttpResponse("Setup expired. Start again.", status=400)
+        # Re-salt the password to invalidate other sessions after enrollment.
+        value = current
+    else:
+        raise PermissionDenied
+    if encrypted:
+        code = r.POST.get("code", "")
+        tick = now // 30
+        if (
+            not re.fullmatch(r"[0-9]{6}", code)
+            or tick <= pref.last
+            or not pyotp.TOTP(cipher.decrypt(encrypted.encode()).decode()).verify(
+                code, for_time=now
+            )
+        ):
+            return failed()
+        pref.secret = encrypted
+        pref.last = tick
+        pref.save(update_fields=["secret", "last"])
+        r.session["verified"] = True
+    user.set_password(value)
+    user.save(update_fields=["password"])
+    r.session.pop(slot, None)
+    update_session_auth_hash(r, user)
+    cache.delete(key)
+    return JsonResponse({"ok": True})
+
+
 @never_cache
 @transaction.atomic
 def signin(r):
     context = {"german": r.COOKIES.get("language") == "de"}
     if r.method == "POST":
         name = r.POST.get("username", "")
-        key = "login-" + hashlib.sha256(name.encode()).hexdigest()
+        name = User.normalize_username(name)
+        key = attempt_key(name)
         if cache.get(key, 0) >= 8:
             return HttpResponse("Try again in five minutes", status=429)
         user = authenticate(r, username=name, password=r.POST.get("password", ""))
@@ -299,6 +402,8 @@ def api(r):
     if user.is_staff and not r.session.get("verified"):
         raise PermissionDenied
     action = r.POST["action"]
+    if action in ("begin_authenticator", "confirm_authenticator", "change_password"):
+        return security(r, action)
     manage_languages = user.is_superuser or (user.is_staff and pref.manage_languages)
     manager = user.is_superuser or (user.is_staff and pref.manager)
     review = user.is_superuser or (user.is_staff and pref.review)
@@ -337,6 +442,7 @@ def api(r):
                 **list_data(pref, rows),
                 "terms": list(AmountTerm.objects.order_by("term").values()),
                 "uid": user.pk,
+                "hasAuthenticator": bool(pref.secret),
                 "displayName": user.first_name,
                 "ingredients": ingredients(),
                 "canReset": can_reset(r),
@@ -490,6 +596,11 @@ def api(r):
             if not r.POST.get("password", "").strip() or not r.POST["username"].strip():
                 return HttpResponse(
                     "Enter a username and a temporary password.", status=400
+                )
+            if not acceptable(r.POST["password"], False):
+                return HttpResponse(
+                    "Use an uncommon temporary password of 15 to 256 characters.",
+                    status=400,
                 )
             if User.objects.filter(username=r.POST["username"]).exists():
                 return HttpResponse("Name taken", status=409)

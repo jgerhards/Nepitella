@@ -283,6 +283,105 @@ class AccessTests(TestCase):
         Recipe.objects.filter(pk=row["id"]).update(data={"comments": doc["editorial"]})
         self.assertEqual(self.client.get(path, secure=True).status_code, 200)
 
+    def test_password_only_and_expired_setup(self):
+        from django.test import Client
+
+        user = User.objects.create_user(
+            "plain-reader", password="summer lemon cheesecake"
+        )
+        self.client.force_login(user)
+        other = Client()
+        other.force_login(user)
+        auth = {"current": "summer lemon cheesecake"}
+        start = self.api("begin_authenticator", **auth)
+        session = self.client.session
+        key = "enroll_" + str(user.pk)
+        session[key] = [session[key][0], 0]
+        session.save()
+        self.assertEqual(
+            self.api(
+                "confirm_authenticator",
+                code=pyotp.TOTP(start.json()["manual"]).now(),
+                **auth,
+            ).status_code,
+            400,
+        )
+        phrase = "plum bread soup"
+        self.assertEqual(
+            self.api(
+                "change_password", new=phrase, confirm="different", **auth
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.api("change_password", new=phrase, confirm=phrase, **auth).status_code,
+            200,
+        )
+        self.assertEqual(other.get("/", secure=True).status_code, 302)
+        self.assertFalse(self.api("load").json()["hasAuthenticator"])
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(phrase))
+
+    def test_security_settings(self):
+        from django.core.cache import cache
+        from django.test import Client
+
+        from .models import Preferences
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        user = User.objects.create_user(
+            "security-reader", password="summer lemon cheesecake"
+        )
+        self.client.force_login(user)
+        other = Client()
+        other.force_login(user)
+
+        def change(value, code=""):
+            return self.api(
+                "change_password",
+                current="summer lemon cheesecake",
+                new=value,
+                confirm=value,
+                code=code,
+            )
+
+        self.assertEqual(change("peach rye").status_code, 400)
+        self.assertEqual(
+            self.api("begin_authenticator", current="wrong").status_code, 400
+        )
+        start = self.api("begin_authenticator", current="summer lemon cheesecake")
+        self.assertIn("no-store", start["Cache-Control"])
+        secret = start.json()["manual"]
+        self.assertFalse(Preferences.objects.get(user=user).secret)
+        code = pyotp.TOTP(secret).now()
+        self.assertEqual(
+            self.api(
+                "confirm_authenticator",
+                current="summer lemon cheesecake",
+                code="invalid",
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.api(
+                "confirm_authenticator", current="summer lemon cheesecake", code=code
+            ).status_code,
+            200,
+        )
+        self.assertEqual(other.get("/", secure=True).status_code, 302)
+        self.assertTrue(self.api("load").json()["hasAuthenticator"])
+        self.assertEqual(change("peach rye", code).status_code, 400)
+        Preferences.objects.filter(user=user).update(last=0)
+        self.assertEqual(change("password", code).status_code, 400)
+        self.assertEqual(change("peach rye", pyotp.TOTP(secret).now()).status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("peach rye"))
+        self.assertEqual(self.api("load").status_code, 200)
+        self.assertEqual(
+            self.api("begin_authenticator", current="peach rye").status_code, 403
+        )
+
     def test_temporary_password(self):
         from .models import Preferences
 
@@ -300,9 +399,15 @@ class AccessTests(TestCase):
         }
         self.assertEqual(self.api("account", password="", **values).status_code, 400)
         self.assertEqual(
-            self.api("account", password="short", **values).status_code, 200
+            self.api("account", password="short", **values).status_code, 400
         )
-        self.assertTrue(User.objects.get(username="guest").check_password("short"))
+        self.assertEqual(
+            self.api("account", password="citrus almond pastry", **values).status_code,
+            200,
+        )
+        self.assertTrue(
+            User.objects.get(username="guest").check_password("citrus almond pastry")
+        )
 
     def test_language(self):
         self.client.force_login(self.reader)
