@@ -268,7 +268,8 @@ body:not(.dark,.alpine,.cornflower):has(#homeContent){--paper:#fcf8f3;--mast:#cc
 .updates h3{font-size:1.4rem;margin:22px 0 3px}
 .updates details{background:transparent;padding:10px 0;border:0}
 .updates summary{color:var(--leaf);text-decoration:underline}
-@media(max-width:1050px){.newsGrid{grid-template-columns:100%;gap:24px}}
+.dashboardColumn{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-content:start}
+@media(max-width:1050px){.newsGrid{grid-template-columns:100%;gap:24px}.dashboardColumn{display:contents}.newsGrid .resumeCard{grid-row:2}}
 @media(max-width:550px){#homeContent{padding-top:16px}.homeEntry img{width:32%;aspect-ratio:1}.homeEntry .snippet{font-size:.94rem}}
 #accountMenu .manageToggle{display:grid;place-items:center;min-width:44px}
 #accountMenu [aria-current=page]{color:white;background:var(--action)}
@@ -310,7 +311,7 @@ header form[role=search] button:focus-visible{background:var(--soft)}
 .homeLinks strong{font:bold clamp(1.15rem,1.6vw,1.6rem)/1.15 var(--title)}
 .homeLinks span{font-size:.94rem;font-weight:400}
 #homeListChoices{left:auto;right:0;overflow-y:auto;max-height:45dvh;max-width:min(19rem,calc(100vw - 20px));grid-template-columns:minmax(0,1fr)}
-.newsGrid .resumeCard{padding:16px;align-self:stretch}
+.newsGrid .resumeCard{padding:16px}
 .newsGrid .resumeCard h2{margin-bottom:6px;font-size:1.45rem}
 .newsGrid .resumeCard h3{margin:0;font-size:1.15rem}
 .newsGrid .resumeCard progress{margin:3px 0 8px}

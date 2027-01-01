@@ -1041,8 +1041,17 @@ function renderHome() {
       day: "numeric",
       year: "numeric",
     }) +
-    "</time><div class=newsGrid>" +
+    "</time><div class=newsGrid><div class=dashboardColumn>" +
     dashboardLists() +
+    "<div class=latest><h2>" +
+    translate("New in the cookbook") +
+    "</h2>" +
+    (rows.length
+      ? rows.slice(0, 3).map(entry).join("")
+      : translate("Your cookbook is empty") +
+        (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "")) +
+    "</div>" +
+    "</div><div class=dashboardColumn>" +
     (active
       ? "<div class=resumeCard><h2>" +
         translate("Continue cooking") +
@@ -1065,14 +1074,6 @@ function renderHome() {
         "</h2>" +
         translate("Start cooking a recipe to resume it here.") +
         "</div>") +
-    "<div class=latest><h2>" +
-    translate("New in the cookbook") +
-    "</h2>" +
-    (rows.length
-      ? rows.slice(0, 3).map(entry).join("")
-      : translate("Your cookbook is empty") +
-        (state.staff ? btn(translate("+ New recipe"), "edit()", true) : "")) +
-    "</div>" +
     "<div class=updates><h2>" +
     translate("What’s new") +
     "</h2><h3>" +
@@ -1089,7 +1090,7 @@ function renderHome() {
     ["Preview earlier versions in History.", "Continue cooking", "Display name"]
       .map((t) => "<li>" + translate(t) + "</li>")
       .join("") +
-    "</ul></details></div></div>";
+    "</ul></details></div></div></div>";
   const panel = el("homeListChoices");
   for (const [key, label] of listEntries()) {
     const button = document.createElement("button");
