@@ -11,7 +11,11 @@
 - [ ] [#20 Support variations, shared steps and simultaneous cooking](https://github.com/jgerhards/Nepitella/issues/20)
 - [ ] [#21 Preserve recipe content when switching templates](https://github.com/jgerhards/Nepitella/issues/21)
 - [ ] [#22 Strengthen sign-in and temporary password handling](https://github.com/jgerhards/Nepitella/issues/22)
-- [ ] [#23 Configure backups and verify restores](https://github.com/jgerhards/Nepitella/issues/23). Extend Management → Backups beyond daily scheduling with retention, status, off-host copies and tested recovery.
+- [ ] [#23 Configure backups and verify restores](https://github.com/jgerhards/Nepitella/issues/23). Extend administrator settings under Management → Backups.
+  - [ ] Configure frequency and time, backups after changes, or both. Combine rapid edits into one backup.
+  - [ ] Configure retention and encrypted off-host copies using destinations approved on the server. Keep credentials outside the web app.
+  - [ ] Show the last result, next scheduled run and failures, including a missing scheduler.
+  - [ ] Test recovery of recipes, media and authenticator access in isolated storage, including failed restores without overwriting live data.
 - [ ] [#32 Control recipe visibility with user groups](https://github.com/jgerhards/Nepitella/issues/32). Enforce access consistently for search, direct links, photos and exports.
 
 ## Personal collections
