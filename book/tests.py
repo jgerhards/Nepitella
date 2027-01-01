@@ -1,7 +1,7 @@
 import json
 
 import pyotp
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 
 from .models import Recipe, User
 from .views import cipher
@@ -34,6 +34,48 @@ class AccessTests(TestCase):
         self.assertEqual(data["rows"][0]["author"], "Alex")
         self.assertEqual(self.api("timer", displayName="").status_code, 200)
         self.assertEqual(self.api("load").json()["displayName"], "")
+
+    def test_personal_lists(self):
+        recipe = Recipe.objects.create(owner=self.author, draft=False)
+        draft = Recipe.objects.create(owner=self.author)
+        data = {"list": "favorites", "id": recipe.pk, "enabled": "yes"}
+        self.assertEqual(self.api("membership", **data).status_code, 302)
+        self.client.force_login(self.reader)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.reader)
+        self.assertEqual(
+            client.post(
+                "/api/", {"action": "membership", **data}, secure=True
+            ).status_code,
+            403,
+        )
+        for key in ("favorites", "to-try"):
+            self.assertEqual(
+                self.client.get(f"/lists/{key}/", secure=True).status_code, 200
+            )
+            for _ in range(2):
+                self.assertEqual(
+                    self.api("membership", **(data | {"list": key})).status_code, 200
+                )
+        both = {"favorites": [recipe.pk], "to-try": [recipe.pk]}
+        self.assertEqual(self.api("load").json()["lists"], both)
+        for change in ({"list": "other"}, {"id": "-1"}, {"enabled": "maybe"}):
+            self.assertEqual(self.api("membership", **(data | change)).status_code, 400)
+        self.assertEqual(
+            self.api("membership", **(data | {"id": draft.pk})).status_code, 404
+        )
+        self.api("membership", **(data | {"enabled": "no"}))
+        self.assertEqual(self.api("load").json()["lists"], both | {"favorites": []})
+        empty = {"favorites": [], "to-try": []}
+        self.client.force_login(User.objects.create_user("other_reader"))
+        self.assertEqual(self.api("load").json()["lists"], empty)
+        recipe.private = True
+        recipe.save()
+        self.client.force_login(self.reader)
+        self.assertEqual(self.api("load").json()["lists"], empty)
+        self.assertEqual(self.api("membership", **data).status_code, 404)
+        recipe.delete()
+        self.assertFalse(self.reader.preferences.to_try.exists())
 
     def test_permissions(self):
         Recipe.objects.create(owner=self.author, private=True, draft=False)

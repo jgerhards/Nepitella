@@ -94,6 +94,10 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 
 ## Finding content
 
+Open a published recipe and select **☆ Favorite** to save it. Use the adjacent arrow to toggle **To try** independently. Select the same option again to remove it. Both lists are private to your account. Open them from **Lists** or the cookbook home page to search and sort saved recipes.
+
+Publishing opens the recipe for reading if it is visible under your current preferences. **More** contains Export and, for maintainers, Edit, Copy and History. The gear opens Preferences, a demo notice for password changes and Sign out.
+
 Bookmark a screen such as `/preferences/`, `/management/accounts/` or `/recipes/12/` to open it again. Reload restores the current screen. Search filters, portions and cooking position stay in the tab’s history entry and are omitted from copied links. Save edits before refreshing. Access still depends on the signed-in account.
 Use **Sort by** in any search to order each result group by name, date added or last edit, in either direction. Unknown dates appear last. The category tree sits at the left edge on the landing page and recipe list. On small screens, tap Categories above the list to expand it.
 
@@ -206,7 +210,7 @@ Managers can also right-click, long-press or press Shift+F10 on a category headi
 
 ## Copying and naming recipes
 
-Maintainers can choose **Copy recipe** from the recipe's tree menu or while viewing a recipe. The new editor starts with an empty title and the same fields, categories, template, photos and privacy setting. Give the copy a new title and save it independently. Opening the copy alone creates no database entry.
+Maintainers can choose **Copy recipe** from the recipe's tree menu or **More → Copy** while viewing a recipe. The new editor starts with an empty title and the same fields, categories, template, photos and privacy setting. Give the copy a new title and save it independently. Opening the copy alone creates no database entry.
 
 Published titles must be unique across the cookbook, including private recipes. Case differences and extra whitespace do not distinguish titles. Drafts may be untitled or reuse a name until publication. Search cards show the last edit in your local time when available. Older entries without revision history retain their creation date.
 

@@ -18,7 +18,7 @@ const waitFor = async (condition) => {
 };
 function editor(t) {
   const dom = new JSDOM(
-    "<div id=app></div><nav id=nav></nav><form id=globalSearch><input id=headerQuery><button></button></form><button id=logoutButton></button><div id=alert></div><div id=clock></div>",
+    "<div id=app></div><nav id=nav></nav><form id=globalSearch><input id=headerQuery><button></button></form><div id=accountMenu></div><div id=alert></div><div id=clock></div>",
     {
       runScripts: "outside-only",
       pretendToBeVisual: true,
@@ -231,7 +231,7 @@ test("Single-button menus expose scoped actions, keyboard controls and no draft 
   assert.deepEqual(actions("drafts"), ["View all"]);
   for (const name of ["templates", "recipes"])
     assert.deepEqual(actions(name), ["View all", "Create new"]);
-  assert.equal(d.querySelectorAll("#nav .manageMenu>button").length, 4);
+  assert.equal(d.querySelectorAll("#nav .manageMenu>button").length, 5);
   const toggle = d.querySelector("[aria-controls=manageChoices]");
   toggle.dispatchEvent(
     new w.KeyboardEvent("keydown", {
@@ -331,8 +331,8 @@ test("Theme changes persist in Preferences and preserve other form edits", async
   assert.equal(choice.value, "auto");
   assert.equal(scheme.value, "botanical");
   assert.equal(
-    d.querySelector("#nav [aria-current]").textContent,
-    "Preferences",
+    d.querySelector("#accountMenu [aria-current]").getAttribute("aria-label"),
+    "Settings",
   );
   scheme.value = "alpine";
   scheme.onchange();
@@ -1340,4 +1340,109 @@ test("Top-level action creates a root and Cornflower supports dark appearance", 
   choice.value = "cornflower";
   choice.onchange();
   assert.ok(d.body.classList.contains("cornflower"));
+});
+
+test("Personal lists are independent, searchable, reloadable and recover from failed writes", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.staff = false;
+  w.fixture.rows.push({ id: 9, date: "2026-03-01", data: { title: "Apple" } });
+  await w.api.library(false, true);
+  assert.deepEqual(
+    [...d.querySelectorAll(".homeLinks a")].map((a) => a.pathname),
+    ["/lists/favorites/", "/lists/to-try/"],
+  );
+  await w.api.read(7);
+  const mark = (key) => d.querySelector("#mark-" + key);
+  assert.deepEqual(
+    [...d.querySelectorAll("#moreChoices button")].map((b) => b.textContent),
+    ["Export"],
+  );
+  let fail = true;
+  w.request = async (action, data) => {
+    if (action === "load") return w.fixture;
+    assert.equal(action, "membership");
+    assert.equal(data.id, 7);
+    if (fail) throw Error("Denied");
+    return { ok: true };
+  };
+  await mark("favorites").onclick();
+  assert.equal(mark("favorites").getAttribute("aria-pressed"), "false");
+  assert.match(d.querySelector("#alert").textContent, /Denied/);
+  fail = false;
+  await mark("favorites").onclick();
+  d.querySelector("[aria-controls=marksChoices]").click();
+  assert.equal(d.querySelector("#marksChoices").hidden, false);
+  await mark("to-try").onclick();
+  assert.equal(mark("to-try").getAttribute("aria-pressed"), "true");
+  await mark("favorites").onclick();
+  assert.equal(mark("favorites").getAttribute("aria-pressed"), "false");
+  d.querySelector("[aria-controls=listsChoices]").click();
+  d.querySelector("#listsChoices button:last-child").click();
+  await waitFor(() => d.querySelector("#cards"));
+  assert.equal(w.location.pathname, "/lists/to-try/");
+  assert.match(d.querySelector("#cards").textContent, /Pear/);
+  assert.doesNotMatch(d.querySelector("#cards").textContent, /Apple/);
+  d.querySelector("#query").value = "apple";
+  d.querySelector("#query").dispatchEvent(
+    new w.Event("input", { bubbles: true }),
+  );
+  assert.equal(d.querySelector("#cards").textContent.includes("Pear"), false);
+  w.history.replaceState(null, "", "/lists/favorites/");
+  await w.api.startApp();
+  assert.equal(d.querySelector("h1").textContent, "Favorites");
+  assert.doesNotMatch(d.querySelector("#cards").textContent, /Pear/);
+  await w.api.read(7);
+  await mark("to-try").onclick();
+  assert.equal(mark("to-try").getAttribute("aria-pressed"), "false");
+});
+test("Settings menu offers the demo notice and reader actions support keyboard dismissal", async (t) => {
+  const { w, d } = await treeFixture(t);
+  await w.api.library();
+  const gear = d.querySelector("[aria-controls=accountChoices]");
+  gear.click();
+  assert.deepEqual(
+    [...d.querySelectorAll("#accountChoices button")].map((b) => b.textContent),
+    ["Preferences", "Change password", "Sign out"],
+  );
+  d.querySelector("#accountChoices button:nth-child(2)").click();
+  assert.match(d.querySelector("dialog[open]").textContent, /demo/);
+  d.querySelector("dialog").close();
+  await w.api.read(7);
+  const more = d.querySelector("[aria-controls=moreChoices]");
+  more.dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+  );
+  assert.deepEqual(
+    [...d.querySelectorAll("#moreChoices button")].map((b) => b.textContent),
+    ["Edit", "Copy", "History", "Export"],
+  );
+  assert.equal(d.activeElement.textContent, "Edit");
+  d.activeElement.dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  );
+  assert.equal(d.activeElement, more);
+  assert.ok(d.querySelector("#moreChoices").hidden);
+  w.fixture.rows[0].draft = true;
+  await w.api.read(7);
+  assert.equal(d.querySelector(".starGroup"), null);
+});
+test("Publishing a working draft opens the published parent in the reader", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.rows[0].draft = true;
+  w.fixture.rows[0].form = 1;
+  await w.api.edit(7);
+  w.request = async (action, data) => {
+    assert.equal(action, "save");
+    assert.equal(data.publish, "yes");
+    return { id: 12, draft: false, data: JSON.parse(data.data) };
+  };
+  const saved = w.api.save(true);
+  d.querySelector("dialog.confirmation")?.close("yes");
+  await saved;
+  assert.equal(w.location.pathname, "/recipes/12/");
+  assert.ok(d.querySelector("#cookingToggle"));
+  assert.equal(
+    w.fixture.rows.some((r) => r.id === 7),
+    false,
+  );
 });

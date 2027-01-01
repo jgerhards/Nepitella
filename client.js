@@ -310,7 +310,10 @@ const screenPaths = {
   ingredientDictionary: "/management/dictionaries/ingredients/",
   preferences: "/preferences/",
 };
+const personalLists = { favorites: "Favorites", "to-try": "To try" };
 const libraryPaths = {
+  "/lists/favorites/": [false, false, "favorites"],
+  "/lists/to-try/": [false, false, "to-try"],
   "/": [false, true],
   "/recipes/": [],
   "/drafts/": [true],
@@ -322,6 +325,7 @@ function screenPath({ name, args }) {
   if (name === "library") {
     if (start) return "/";
     if (id) return "/drafts/";
+    if (Object.hasOwn(personalLists, mode)) return "/lists/" + mode + "/";
     if (mode === "all") return "/search/";
     return ["templates", "templateSearch"].includes(mode)
       ? "/templates/"
@@ -575,8 +579,9 @@ function markNavigation() {
   let section = "manage";
   if (name === "library") {
     const [drafts, start, mode] = args;
-    section =
-      start || mode === "all"
+    section = Object.hasOwn(personalLists, mode)
+      ? "lists"
+      : start || mode === "all"
         ? null
         : drafts
           ? "drafts"
@@ -588,14 +593,27 @@ function markNavigation() {
     section = args[0] && find(args[0])?.draft ? "drafts" : "recipes";
   const nav = el("nav");
   nav.querySelector("[aria-current]")?.removeAttribute("aria-current");
-  if (section)
+  const gear = el("accountMenu")?.querySelector(".manageToggle");
+  if (gear) {
+    gear.removeAttribute("aria-current");
+    if (section === "preferences") gear.setAttribute("aria-current", "page");
+  }
+  if (section && section !== "preferences")
     nav
-      .querySelector(
-        section === "preferences"
-          ? ":scope > button"
-          : '[aria-controls="' + section + 'Choices"]',
-      )
+      .querySelector('[aria-controls="' + section + 'Choices"]')
       ?.setAttribute("aria-current", "page");
+}
+function passwordDemo() {
+  const dialog = document.createElement("dialog");
+  dialog.className = "confirmation";
+  dialog.innerHTML =
+    '<form method="dialog"><p id=passwordNotice>' +
+    translate("Password changes are not available in this demo yet.") +
+    "</p><button class=primary autofocus>OK</button></form>";
+  dialog.setAttribute("aria-labelledby", "passwordNotice");
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 function renderNavigation() {
   const nav = el("nav");
@@ -611,7 +629,14 @@ function renderNavigation() {
       '</button><div class=manageOptions id="' +
       key +
       'Choices" hidden></div>';
-    nav.append(container);
+    if (key === "account") {
+      el("accountMenu").replaceChildren(container);
+      const toggle = container.querySelector("button");
+      toggle.setAttribute("aria-label", translate("Settings"));
+      toggle.title = translate("Settings");
+      toggle.innerHTML =
+        '<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="3.3"/><path d="M10 2h4l.6 2.7 2 .9 2.5-1.3 2.6 3.6-2 2.1v4l2 2.1-2.6 3.6-2.5-1.3-2 .9L14 22h-4l-.6-2.7-2-.9-2.5 1.3-2.6-3.6 2-2.1v-4l-2-2.1 2.6-3.6 2.5 1.3 2-.9Z"/></svg>';
+    } else nav.append(container);
     const panel = el(key + "Choices");
     for (const [title, action] of actions) {
       const button = document.createElement("button");
@@ -665,10 +690,20 @@ function renderNavigation() {
       ["Create new", () => templates()],
     ]);
   }
-  nav.insertAdjacentHTML(
-    "beforeend",
-    btn(translate("Preferences"), "preferences()"),
+  menu(
+    "lists",
+    "Lists",
+    null,
+    Object.entries(personalLists).map(([key, title]) => [
+      title,
+      () => library(false, false, key),
+    ]),
   );
+  menu("account", "Settings", null, [
+    ["Preferences", preferences],
+    ["Change password", passwordDemo],
+    ["Sign out", signOut],
+  ]);
   markNavigation();
   const field = el("headerQuery");
   field.placeholder = translate(
@@ -755,6 +790,10 @@ function bindHeaderMenu(menu, view) {
     pointer = e.pointerType;
   };
   toggle.onclick = (e) => {
+    if (!view) {
+      show(panel.hidden);
+      return;
+    }
     const type = e.pointerType || pointer;
     pointer = "";
     if (
@@ -771,10 +810,14 @@ function bindHeaderMenu(menu, view) {
     }
   };
   menu.onpointerenter = (e) => {
-    if (e.pointerType === "mouse" && panel.hidden) show(true);
+    if (view && e.pointerType === "mouse" && panel.hidden) show(true);
   };
   menu.onpointerleave = (e) => {
-    if (e.pointerType === "mouse" && !panel.contains(document.activeElement))
+    if (
+      view &&
+      e.pointerType === "mouse" &&
+      !panel.contains(document.activeElement)
+    )
       show(false);
   };
   menu.onfocusout = (e) => {
@@ -907,7 +950,14 @@ function renderHome() {
       day: "numeric",
       year: "numeric",
     }) +
-    "</time><div class=newsGrid><div class=latest><h2>" +
+    '</time><div class="row homeLinks">' +
+    Object.entries(personalLists)
+      .map(
+        ([key, label]) =>
+          '<a href="/lists/' + key + '/">' + translate(label) + "</a>",
+      )
+      .join("") +
+    "</div><div class=newsGrid><div class=latest><h2>" +
     translate("New in the cookbook") +
     "</h2>" +
     (rows.length
@@ -978,6 +1028,7 @@ async function library(
   }
   if (!initialLoad) {
     const requested = page;
+    await pendingMembership;
     await languageSave;
     const loaded = await post("load");
     if (requested !== page) return;
@@ -997,13 +1048,16 @@ async function library(
   }
   const global = mode === "all";
   const onlyTemplates = mode === "templates" || mode === "templateSearch";
-  const title = global
-    ? "Search results"
-    : onlyTemplates
-      ? "Templates"
-      : drafts
-        ? "Drafts"
-        : "Recipes";
+  const listMode = Object.hasOwn(personalLists, mode);
+  const title = listMode
+    ? personalLists[mode]
+    : global
+      ? "Search results"
+      : onlyTemplates
+        ? "Templates"
+        : drafts
+          ? "Drafts"
+          : "Recipes";
   const scopes = [
     ["all", "All types"],
     ["recipes", "Recipes"],
@@ -1027,7 +1081,7 @@ async function library(
     '<div class=row><h1 style="margin-right:auto">' +
     translate(title) +
     "</h1>" +
-    (state.staff && !global && !drafts
+    (state.staff && !global && !drafts && !listMode
       ? onlyTemplates
         ? btn(translate("+ New template"), "templates()", true)
         : btn(translate("+ New recipe"), "edit()", true)
@@ -1092,7 +1146,7 @@ async function library(
       )
       .join("") +
     "</select></label></div><div id=cards></div>";
-  if (!global && !onlyTemplates && !drafts) withTree();
+  if (!global && !onlyTemplates && !drafts && !listMode) withTree();
   const fields = [
     "resultSort",
     "title",
@@ -1200,7 +1254,11 @@ function search() {
           );
         })
       : [];
+  const selected = Object.hasOwn(personalLists, mode)
+    ? new Set(state.lists?.[mode])
+    : null;
   results = state.rows.filter((x) => {
+    if (selected && !selected.has(x.id)) return false;
     if (x.draft && !state.staff) return false;
     if (kind !== "all" && kind !== (x.draft ? "drafts" : "recipes"))
       return false;
@@ -3496,7 +3554,10 @@ async function save(publish) {
       else changes.removeImage = "yes";
     }
     current = await post("save", changes);
-    state.rows = state.rows.filter((x) => x.id !== current.id);
+    state.rows = state.rows.filter(
+      (x) =>
+        x.id !== current.id && !(publish && x.draft && x.id === changes.id),
+    );
     if (!(state.hideOwn && current.private && current.owner === state.uid)) {
       state.tagNames = [
         ...new Set([...(state.tagNames || []), ...tagList(current.data.tags)]),
@@ -3516,7 +3577,7 @@ async function save(publish) {
   } finally {
     saving = false;
   }
-  if (publish && !dirty) library();
+  if (publish && !dirty) await read(current.id);
 }
 
 let cachedTerms, unitPattern;
@@ -3853,6 +3914,57 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     "</ul>";
   return { items, list, steps, issues };
 }
+let pendingMembership = null;
+function membershipButtons() {
+  const id = current.id;
+  for (const key of Object.keys(personalLists)) {
+    const button = el("mark-" + key);
+    const marked = state.lists?.[key]?.includes(id) ?? false;
+    button.setAttribute("aria-pressed", String(marked));
+    button.textContent =
+      (key === "favorites" ? (marked ? "★ " : "☆ ") : marked ? "✓ " : "") +
+      translate(key === "favorites" ? "Favorite" : personalLists[key]);
+    button.disabled = !!pendingMembership;
+    button.onclick = async () => {
+      if (pendingMembership) return;
+      const lists = (state.lists ??= {});
+      pendingMembership = post("membership", {
+        id,
+        list: key,
+        enabled: marked ? "no" : "yes",
+      })
+        .then(() => {
+          const ids = new Set(lists[key]);
+          if (marked) ids.delete(id);
+          else ids.add(id);
+          lists[key] = [...ids];
+          feedback("Changes saved");
+        })
+        .catch((error) => showError(error.message))
+        .finally(() => {
+          pendingMembership = null;
+          if (el("mark-favorites")) membershipButtons();
+        });
+      membershipButtons();
+      await pendingMembership;
+    };
+  }
+}
+function readerMenu(key, label, items) {
+  return (
+    '<div class=manageMenu><button class=manageToggle aria-expanded="false" aria-label="' +
+    esc(translate(label)) +
+    '" aria-controls="' +
+    key +
+    'Choices">' +
+    (key === "marks" ? "▾" : translate(label) + " ▾") +
+    '</button><div class=manageOptions id="' +
+    key +
+    'Choices" hidden>' +
+    items +
+    "</div></div>"
+  );
+}
 async function read(id) {
   if (!(await navigate("read", id))) return;
   current = find(id);
@@ -3872,18 +3984,26 @@ async function read(id) {
     (d.description
       ? "<p class=recipeDescription>" + esc(d.description) + "</p>"
       : "") +
-    "<div class=row>" +
-    (state.staff
-      ? btn(translate("Edit"), "edit(" + id + ")") +
-        btn(translate("Copy recipe"), "copyRecipe(current)") +
-        btn(translate("History"), "historyList()")
-      : "") +
+    '<div class="row readerActions">' +
     btn(translate("Layout"), "toggleLayout()") +
     btn(translate("Keep awake"), "awake(this)") +
     "<button id=cookingToggle class=primary onclick=\"guide(el('guided').hidden?0:-1)\">" +
     translate("Start cooking") +
     "</button>" +
-    btn(translate("Export"), "download(current)") +
+    readerMenu(
+      "more",
+      "More",
+      (state.staff
+        ? btn(translate("Edit"), "edit(" + id + ")") +
+          btn(translate("Copy"), "copyRecipe(current)") +
+          btn(translate("History"), "historyList()")
+        : "") + btn(translate("Export"), "download(current)"),
+    ) +
+    (current.draft
+      ? ""
+      : '<div class=starGroup><button id="mark-favorites"></button>' +
+        readerMenu("marks", "Lists", '<button id="mark-to-try"></button>') +
+        "</div>") +
     "</div><div class=row id=options>" +
     input("portions", translate("Portions"), d.base || 1, "number") +
     '</div><div id=layout class="' +
@@ -3923,6 +4043,10 @@ async function read(id) {
       )
       .join("") +
     "</section></div><div id=guided hidden></div>";
+  app
+    .querySelectorAll(".readerActions .manageMenu")
+    .forEach((menu) => bindHeaderMenu(menu, null));
+  if (!current.draft) membershipButtons();
   if (page.portions) el("portions").value = page.portions;
   el("options").oninput = () => {
     page.portions = val("portions");
@@ -4292,7 +4416,6 @@ function applyLanguage(language) {
   refreshTypes();
   renderNavigation();
 
-  el("logoutButton").textContent = translate("Sign out");
   if (el("interfaceLanguage")) {
     redraw(() =>
       renderPreferences(
