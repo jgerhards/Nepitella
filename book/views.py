@@ -36,6 +36,7 @@ from .catalog import (
     normalize_recipe,
     title_taken,
 )
+from .lists import edit_lists, list_data
 from .management_api import can_reset, edit_ingredient, ingredients, reset_demo
 from .models import AmountTerm, Format, Language, Preferences, Recipe, Revision, User
 
@@ -308,35 +309,19 @@ def api(r):
     if action == "logout":
         logout(r)
         return ok
-    collections = {"favorites": pref.favorites, "to-try": pref.to_try}
-    if action == "membership":
-        collection = collections.get(r.POST.get("list"))
-        enabled = r.POST.get("enabled")
-        pk = r.POST.get("id", "")
-        if (
-            collection is None
-            or enabled not in ("yes", "no")
-            or not re.fullmatch(r"[1-9][0-9]{0,14}", pk)
-        ):
-            return HttpResponse("Invalid list selection.", status=400)
-        recipe = get_object_or_404(rows.select_for_update(), pk=int(pk), draft=False)
-        if enabled == "yes":
-            collection.add(recipe)
-        else:
-            collection.remove(recipe)
-        return ok
+    if action in (
+        "membership",
+        "create_list",
+        "copy_list",
+        "rename_list",
+        "delete_list",
+    ):
+        return edit_lists(r.POST, pref, rows)
     if action in ("load", "visibility"):
         return JsonResponse(
             {
                 **catalog(rows, user.is_staff),
-                "lists": {
-                    key: list(
-                        collection.filter(pk__in=rows.filter(draft=False)).values_list(
-                            "pk", flat=True
-                        )
-                    )
-                    for key, collection in collections.items()
-                },
+                **list_data(pref, rows),
                 "terms": list(AmountTerm.objects.order_by("term").values()),
                 "uid": user.pk,
                 "displayName": user.first_name,
@@ -713,7 +698,7 @@ def logo(request, vector=False):
 
 # Only known screens can serve the app shell or be login destinations.
 PAGE_PATH = (
-    r"/(?:lists/(?:favorites|to-try)|preferences|search|drafts|recipes|templates"
+    r"/(?:lists/(?:favorites|to-try|manage|list-[1-9][0-9]{0,14})|preferences|search|drafts|recipes|templates"
     r"|management(?:/(?:accounts|languages|categories|dictionaries/(?:amounts|ingredients|tags)))?"
     r"|recipes/(?:new|[1-9][0-9]{0,14}(?:/edit)?)"
     r"|templates/(?:new|[1-9][0-9]{0,14}/edit))/"

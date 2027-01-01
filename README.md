@@ -94,7 +94,9 @@ Run `bash backup.sh` to make your first local backup. Fresh installations have n
 
 ## Finding content
 
-Open a published recipe and select **☆ Favorite** to save it. Use the adjacent arrow to toggle **To try** independently. Select the same option again to remove it. Both lists are private to your account. Open them from **Lists** or the cookbook home page to search and sort saved recipes.
+Open a published recipe and select **☆ Favorite** to save it. Use the adjacent arrow to toggle **To try** independently. Select the same option again to remove it. Both lists are private to your account. Open either from the cookbook home page. In the header, **Lists → View** opens all your lists with search and sorting.
+
+Use **Lists → Add new** to create a private list, then use the arrow beside Favorite in a recipe to add or remove it. Names must be unique within your account regardless of capitalization or extra spaces. **Lists → Manage** lets you rename, copy or delete custom lists. Favorites and To try can be copied and remain permanent. A copy starts with the recipes you can currently see and has independent membership. Deleting a list leaves the recipes intact.
 
 Publishing opens the recipe for reading if it is visible under your current preferences. **More** contains Export and, for maintainers, Edit, Copy and History. The gear opens Preferences, a demo notice for password changes and Sign out.
 

@@ -1,5 +1,18 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  Manage: "Verwalten",
+  "Add new": "Neu anlegen",
+  "New list": "Neue Liste",
+  "Manage lists": "Listen verwalten",
+  "List unavailable": "Liste nicht verfügbar",
+  "Rename list": "Liste umbenennen",
+  "Copy list": "Liste kopieren",
+  "This list name is already in use.":
+    "Dieser Listenname ist bereits vergeben.",
+  "Enter a list name of up to 80 characters.":
+    "Gib einen Listennamen mit maximal 80 Zeichen ein.",
+  "Delete this list? Recipes will be kept.":
+    "Diese Liste löschen? Die Rezepte bleiben erhalten.",
   Lists: "Listen",
   Favorites: "Favoriten",
   Favorite: "Favorit",

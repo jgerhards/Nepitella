@@ -1,5 +1,6 @@
 import hashlib
 import unicodedata
+from typing import ClassVar
 
 from django.contrib.auth.models import User
 from django.db import models
@@ -100,3 +101,17 @@ class CatalogEntry(models.Model):
         constraints = (
             models.UniqueConstraint(fields=["kind", "name"], name="catalog_unique"),
         )
+
+
+class RecipeList(models.Model):
+    owner = models.ForeignKey(Preferences, on_delete=models.CASCADE)
+    name = models.CharField(max_length=80)
+    name_key = models.CharField(max_length=64, editable=False)
+    recipes = models.ManyToManyField(Recipe, blank=True, related_name="+")
+
+    class Meta:
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["owner", "name_key"], name="unique_personal_list"
+            )
+        ]

@@ -19,6 +19,7 @@ from .models import (
     Language,
     Preferences,
     Recipe,
+    RecipeList,
     User,
 )
 
@@ -124,6 +125,7 @@ def clear_demo(request):
         root = Path(settings.MEDIA_ROOT) / folder
         if not root.is_symlink():
             files.extend(p for p in root.glob("*.jpg") if p.is_file())
+    RecipeList.objects.all().delete()
     Recipe.objects.update(parent=None)
     Recipe.objects.all().delete()
     CatalogEntry.objects.all().delete()

@@ -77,6 +77,65 @@ class AccessTests(TestCase):
         recipe.delete()
         self.assertFalse(self.reader.preferences.to_try.exists())
 
+    def test_custom_lists(self):
+        self.client.force_login(self.reader)
+        recipe = Recipe.objects.create(owner=self.author, draft=False)
+        self.api("membership", list="favorites", enabled="yes", id=recipe.pk)
+        result = self.api("copy_list", list="favorites", name=" Week   night ").json()
+        key = next(iter(result["listNames"]))
+        self.assertEqual(result["listNames"][key], "Week night")
+        self.assertEqual(result["lists"][key], [recipe.pk])
+        for name in ["week NIGHT", "Favorites", "To try", "Favoriten", "Ausprobieren"]:
+            self.assertEqual(self.api("create_list", name=name).status_code, 409)
+        for name in [" ", "x" * 81]:
+            self.assertEqual(self.api("create_list", name=name).status_code, 400)
+        for action in ["delete_list", "rename_list"]:
+            self.assertEqual(
+                self.api(action, list="favorites", name="New").status_code, 400
+            )
+        self.assertEqual(self.api("create_list", name="x" * 80).status_code, 200)
+        self.assertEqual(
+            self.api("rename_list", list=key, name="x" * 80).status_code, 409
+        )
+        result = self.api("rename_list", list=key, name="Dinner").json()
+        self.assertEqual(result["listNames"][key], "Dinner")
+        self.assertEqual(
+            self.client.get(f"/lists/{key}/", secure=True).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get("/lists/manage/", secure=True).status_code, 200
+        )
+        self.client.force_login(User.objects.create_user("other"))
+        self.assertEqual(self.api("load").json()["listNames"], {})
+        self.assertEqual(self.api("create_list", name="Dinner").status_code, 200)
+        for action in ["rename_list", "delete_list", "copy_list", "membership"]:
+            self.assertEqual(
+                self.api(
+                    action, list=key, name="Other", id=recipe.pk, enabled="yes"
+                ).status_code,
+                404,
+            )
+        self.client.force_login(self.reader)
+        copied = self.api("copy_list", list=key, name="Copy").json()
+        clone = next(k for k, n in copied["listNames"].items() if n == "Copy")
+        self.api("membership", list=key, enabled="no", id=recipe.pk)
+        self.assertEqual(self.api("load").json()["lists"][key], [])
+        self.assertEqual(self.api("load").json()["lists"][clone], [recipe.pk])
+        recipe.private = True
+        recipe.save()
+        result = self.api("copy_list", list=clone, name="Hidden").json()
+        self.assertFalse(any(result["lists"].values()))
+        self.assertEqual(
+            self.api("membership", list=key, enabled="yes", id=recipe.pk).status_code,
+            404,
+        )
+        recipe.private = False
+        recipe.save()
+        data = self.api("delete_list", list=clone).json()
+        self.assertNotIn(clone, data["lists"])
+        self.assertEqual(data["lists"]["favorites"], [recipe.pk])
+        self.assertFalse(any(v for k, v in data["lists"].items() if k != "favorites"))
+
     def test_permissions(self):
         Recipe.objects.create(owner=self.author, private=True, draft=False)
         Recipe.objects.create(owner=self.author, draft=True)
