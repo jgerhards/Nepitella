@@ -1376,8 +1376,12 @@ test("Personal lists are independent, searchable, reloadable and recover from fa
   assert.equal(mark("to-try").getAttribute("aria-pressed"), "true");
   await mark("favorites").onclick();
   assert.equal(mark("favorites").getAttribute("aria-pressed"), "false");
-  d.querySelector("[aria-controls=listsChoices]").click();
-  d.querySelector("#listsChoices button:last-child").click();
+  d.querySelector("[aria-controls=listsChoices]").parentElement.onpointerenter({
+    pointerType: "mouse",
+  });
+  assert.equal(d.querySelector("#listsChoices").hidden, false);
+  d.querySelector("#listsChoices .dictToggle").click();
+  d.querySelector("#viewLists button:last-child").click();
   await waitFor(() => d.querySelector("#cards"));
   assert.equal(w.location.pathname, "/lists/to-try/");
   assert.match(d.querySelector("#cards").textContent, /Pear/);
@@ -1445,4 +1449,82 @@ test("Publishing a working draft opens the published parent in the reader", asyn
     w.fixture.rows.some((r) => r.id === 7),
     false,
   );
+});
+
+test("Manage lists supports validation, copies, renaming and confirmed deletion", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.lists = { favorites: [7], "to-try": [] };
+  await w.api.library(false, false, "listManager");
+  assert.equal(w.location.pathname, "/lists/manage/");
+  assert.equal(d.querySelectorAll(".listRow").length, 2);
+  const calls = [];
+  w.request = async (action, data) => {
+    if (action === "load") return w.fixture;
+    calls.push([action, data.list, data.name]);
+    if (data.name === "Favorites")
+      throw Error("This list name is already in use.");
+    const empty = action === "delete_list";
+    return {
+      listNames: empty ? {} : { "list-8": data.name },
+      lists: empty ? {} : { "list-8": [7] },
+    };
+  };
+  const submit = async (name) => {
+    d.querySelector("#listName").value = name;
+    d.querySelector("dialog form").requestSubmit();
+    await waitFor(
+      () =>
+        !d.querySelector("dialog") ||
+        d.querySelector("dialog [role=alert]")?.textContent,
+    );
+  };
+  d.querySelector("#listsChoices>button:nth-child(2)").click();
+  await submit("Favorites");
+  assert.match(d.querySelector("dialog [role=alert]").textContent, /in use/);
+  await submit("Lunch");
+  assert.equal(calls.at(-1)[0], "create_list");
+  d.querySelector(".listRow button:nth-child(2)").click();
+  await submit("Weekend");
+  assert.deepEqual(calls.at(-1), ["copy_list", "favorites", "Weekend"]);
+  d.querySelector(".listRow:last-child button:nth-child(3)").click();
+  assert.equal(d.querySelector("#listName").value, "Weekend");
+  await submit("<b>Sunday</b>");
+  assert.deepEqual(calls.at(-1), ["rename_list", "list-8", "<b>Sunday</b>"]);
+  assert.equal(d.querySelector("#listRows b"), null);
+  d.querySelector(".listRow:last-child button:last-child").click();
+  d.querySelector("dialog").close("cancel");
+  assert.equal(calls.length, 4);
+  d.querySelector(".listRow:last-child button:last-child").click();
+  d.querySelector("dialog").close("yes");
+  await waitFor(() => d.querySelectorAll(".listRow").length === 2);
+  assert.equal(calls.at(-1)[0], "delete_list");
+});
+test("View submenu and reader include private lists and safely handle stale links", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.listNames = { "list-8": "<b>Lunch</b>" };
+  w.fixture.lists = { "list-8": [7] };
+  await w.api.library();
+  const view = d.querySelector("#listsChoices .dictToggle");
+  d.querySelector("[aria-controls=listsChoices]").parentElement.onpointerenter({
+    pointerType: "mouse",
+  });
+  view.focus();
+  view.dispatchEvent(
+    new w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+  );
+  assert.equal(d.activeElement.textContent, "Favorites");
+  d.querySelector("#viewLists button:last-child").click();
+  await waitFor(() => d.querySelector("h1")?.textContent === "<b>Lunch</b>");
+  assert.equal(w.location.pathname, "/lists/list-8/");
+  assert.equal(d.querySelector("h1 b"), null);
+  assert.match(d.querySelector("#cards").textContent, /Pear/);
+  await w.api.read(7);
+  const mark = d.querySelector("#mark-list-8");
+  assert.equal(mark.getAttribute("aria-pressed"), "true");
+  await mark.onclick();
+  assert.equal(mark.getAttribute("aria-pressed"), "false");
+  w.fixture.listNames = {};
+  w.history.replaceState(null, "", "/lists/list-8/");
+  await w.api.startApp();
+  assert.equal(d.querySelector("h1").textContent, "List unavailable");
 });

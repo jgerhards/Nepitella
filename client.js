@@ -311,7 +311,24 @@ const screenPaths = {
   preferences: "/preferences/",
 };
 const personalLists = { favorites: "Favorites", "to-try": "To try" };
+function listEntries() {
+  return [
+    ...Object.entries(personalLists).map(([key, title]) => [
+      key,
+      translate(title),
+    ]),
+    ...Object.entries(state.listNames || {}).sort((a, b) =>
+      a[1].localeCompare(b[1], state.language),
+    ),
+  ];
+}
+function isList(mode) {
+  return (
+    Object.hasOwn(personalLists, mode) || /^list-[1-9]\d{0,14}$/.test(mode)
+  );
+}
 const libraryPaths = {
+  "/lists/manage/": [false, false, "listManager"],
   "/lists/favorites/": [false, false, "favorites"],
   "/lists/to-try/": [false, false, "to-try"],
   "/": [false, true],
@@ -325,7 +342,8 @@ function screenPath({ name, args }) {
   if (name === "library") {
     if (start) return "/";
     if (id) return "/drafts/";
-    if (Object.hasOwn(personalLists, mode)) return "/lists/" + mode + "/";
+    if (mode === "listManager") return "/lists/manage/";
+    if (isList(mode)) return "/lists/" + mode + "/";
     if (mode === "all") return "/search/";
     return ["templates", "templateSearch"].includes(mode)
       ? "/templates/"
@@ -339,6 +357,8 @@ function screenPath({ name, args }) {
   return screenPaths[name];
 }
 function routeFor(path) {
+  const custom = path.match(/^\/lists\/(list-[1-9]\d{0,14})\/$/);
+  if (custom) return { name: "library", args: [false, false, custom[1]] };
   if (Object.hasOwn(libraryPaths, path))
     return { name: "library", args: libraryPaths[path] };
   for (const [name, url] of Object.entries(screenPaths))
@@ -579,15 +599,16 @@ function markNavigation() {
   let section = "manage";
   if (name === "library") {
     const [drafts, start, mode] = args;
-    section = Object.hasOwn(personalLists, mode)
-      ? "lists"
-      : start || mode === "all"
-        ? null
-        : drafts
-          ? "drafts"
-          : ["templates", "templateSearch"].includes(mode)
-            ? "templates"
-            : "recipes";
+    section =
+      mode === "listManager" || isList(mode)
+        ? "lists"
+        : start || mode === "all"
+          ? null
+          : drafts
+            ? "drafts"
+            : ["templates", "templateSearch"].includes(mode)
+              ? "templates"
+              : "recipes";
   } else if (name === "preferences" || name === "templates") section = name;
   else if (name === "edit" || name === "read")
     section = args[0] && find(args[0])?.draft ? "drafts" : "recipes";
@@ -667,6 +688,22 @@ function renderNavigation() {
     }
     if (key === "manage")
       panel.insertAdjacentHTML("beforeend", managementLinks(true));
+    if (key === "lists") {
+      panel.insertAdjacentHTML(
+        "beforeend",
+        '<div class=dictGroup><button class=dictToggle aria-expanded="false" aria-controls="viewLists">' +
+          translate("View") +
+          ' <span aria-hidden="true">▸</span></button><div class=dictOptions id=viewLists hidden><button class=dictBack>← ' +
+          translate("Back") +
+          "</button></div></div>",
+      );
+      for (const [id, title] of listEntries()) {
+        const link = document.createElement("button");
+        link.textContent = title;
+        link.onclick = () => library(false, false, id);
+        el("viewLists").append(link);
+      }
+    }
     bindHeaderMenu(container, view);
   }
   if (state.staff && (state.manager || state.manageLanguages))
@@ -690,15 +727,11 @@ function renderNavigation() {
       ["Create new", () => templates()],
     ]);
   }
-  menu(
-    "lists",
-    "Lists",
-    null,
-    Object.entries(personalLists).map(([key, title]) => [
-      title,
-      () => library(false, false, key),
-    ]),
-  );
+  const manageLists = () => library(false, false, "listManager");
+  menu("lists", "Lists", manageLists, [
+    ["Manage", manageLists],
+    ["Add new", () => listDialog("create_list")],
+  ]);
   menu("account", "Settings", null, [
     ["Preferences", preferences],
     ["Change password", passwordDemo],
@@ -773,11 +806,12 @@ function bindHeaderMenu(menu, view) {
     if (!open) return;
     closeMenus(menu);
     const box = menu.getBoundingClientRect();
-    panel.style.left =
-      Math.max(
-        8 - box.left,
-        Math.min(0, innerWidth - box.left - panel.offsetWidth - 8),
-      ) + "px";
+    if (panel.id !== "accountChoices" && panel.id !== "marksChoices")
+      panel.style.left =
+        Math.max(
+          8 - box.left,
+          Math.min(0, innerWidth - box.left - panel.offsetWidth - 8),
+        ) + "px";
     panel.classList.toggle(
       "above",
       box.bottom + panel.offsetHeight > innerHeight - 8 &&
@@ -824,7 +858,14 @@ function bindHeaderMenu(menu, view) {
     if (e.relatedTarget && !menu.contains(e.relatedTarget)) show(false);
   };
   menu.onkeydown = (e) => {
-    if (e.key === "Escape") {
+    if (trigger && e.target === trigger && e.key === "ArrowRight") {
+      e.preventDefault();
+      dictionaries(true);
+      dict.querySelector("button:not(.dictBack)")?.focus();
+    } else if (
+      e.key === "Escape" ||
+      (e.key === "ArrowLeft" && dict && !dict.hidden)
+    ) {
       e.preventDefault();
       if (dict && !dict.hidden) {
         dictionaries(false);
@@ -1048,7 +1089,19 @@ async function library(
   }
   const global = mode === "all";
   const onlyTemplates = mode === "templates" || mode === "templateSearch";
-  const listMode = Object.hasOwn(personalLists, mode);
+  if (mode === "listManager") {
+    renderListManager();
+    return;
+  }
+  const listMode = isList(mode);
+  if (
+    listMode &&
+    !Object.hasOwn(personalLists, mode) &&
+    !Object.hasOwn(state.listNames || {}, mode)
+  ) {
+    app.innerHTML = "<h1>" + translate("List unavailable") + "</h1>";
+    return;
+  }
   const title = listMode
     ? personalLists[mode]
     : global
@@ -1079,7 +1132,9 @@ async function library(
       : "";
   app.innerHTML =
     '<div class=row><h1 style="margin-right:auto">' +
-    translate(title) +
+    (listMode
+      ? esc(state.listNames?.[mode] ?? translate(title))
+      : translate(title)) +
     "</h1>" +
     (state.staff && !global && !drafts && !listMode
       ? onlyTemplates
@@ -1254,9 +1309,7 @@ function search() {
           );
         })
       : [];
-  const selected = Object.hasOwn(personalLists, mode)
-    ? new Set(state.lists?.[mode])
-    : null;
+  const selected = isList(mode) ? new Set(state.lists?.[mode]) : null;
   results = state.rows.filter((x) => {
     if (selected && !selected.has(x.id)) return false;
     if (x.draft && !state.staff) return false;
@@ -2989,6 +3042,7 @@ function formDialog(title, body, action, submit) {
     e.preventDefault();
     const button = form.querySelector(".primary");
     if (button.disabled) return;
+    dialog.querySelector("[role=alert]").textContent = "";
     button.disabled = true;
     try {
       await submit(form);
@@ -3914,16 +3968,94 @@ function calculate(d, portions = +d.base || 1, choices = {}) {
     "</ul>";
   return { items, list, steps, issues };
 }
+function renderListManager() {
+  app.innerHTML =
+    '<div class=row><h1 style="margin-right:auto">' +
+    translate("Manage lists") +
+    "</h1>" +
+    btn(translate("Add new"), "listDialog('create_list')", true) +
+    "</div><div id=listRows></div>";
+  for (const [key, title] of listEntries()) {
+    const row = document.createElement("div");
+    row.className = "row listRow";
+    const open = document.createElement("button");
+    open.textContent = title + " (" + (state.lists?.[key]?.length || 0) + ")";
+    open.onclick = () => library(false, false, key);
+    row.append(open);
+    for (const [op, label] of [
+      ["copy_list", "Copy"],
+      ["rename_list", "Rename"],
+      ["delete_list", "Delete"],
+    ]) {
+      if (op !== "copy_list" && Object.hasOwn(personalLists, key)) continue;
+      const button = document.createElement("button");
+      button.textContent = translate(label);
+      button.onclick = () => listDialog(op, key, title);
+      row.append(button);
+    }
+    el("listRows").append(row);
+  }
+}
+async function listDialog(op, key = "", title = "") {
+  const update = async (name) => {
+    await pendingMembership;
+    const result = await post(op, { list: key, name });
+    Object.assign(state, { lists: result.lists, listNames: result.listNames });
+    renderNavigation();
+    if (el("listRows")) renderListManager();
+    if (el("marksChoices")) renderMarks();
+    feedback("Changes saved");
+  };
+  if (op === "delete_list") {
+    if (
+      await ask(
+        translate("Delete this list? Recipes will be kept.") + " " + title,
+      )
+    ) {
+      try {
+        await update("");
+      } catch (error) {
+        showError(error.message);
+      }
+    }
+    return;
+  }
+  const heading = {
+    create_list: "New list",
+    copy_list: "Copy list",
+    rename_list: "Rename list",
+  }[op];
+  formDialog(
+    heading,
+    (op === "copy_list" ? "<p>" + esc(title) + "</p>" : "") +
+      input("listName", translate("Name"), op === "rename_list" ? title : ""),
+    "Save",
+    () => update(val("listName")),
+  );
+  el("listName").maxLength = 80;
+  el("listName").required = true;
+}
+function renderMarks() {
+  const panel = el("marksChoices");
+  panel.replaceChildren();
+  for (const [key] of listEntries()) {
+    if (key === "favorites") continue;
+    const button = document.createElement("button");
+    button.id = "mark-" + key;
+    panel.append(button);
+  }
+  membershipButtons();
+}
 let pendingMembership = null;
 function membershipButtons() {
   const id = current.id;
-  for (const key of Object.keys(personalLists)) {
+  for (const [key, label] of listEntries()) {
     const button = el("mark-" + key);
     const marked = state.lists?.[key]?.includes(id) ?? false;
     button.setAttribute("aria-pressed", String(marked));
     button.textContent =
       (key === "favorites" ? (marked ? "★ " : "☆ ") : marked ? "✓ " : "") +
-      translate(key === "favorites" ? "Favorite" : personalLists[key]);
+      (key === "favorites" ? translate("Favorite") : label);
     button.disabled = !!pendingMembership;
     button.onclick = async () => {
       if (pendingMembership) return;
@@ -4002,7 +4134,7 @@ async function read(id) {
     (current.draft
       ? ""
       : '<div class=starGroup><button id="mark-favorites"></button>' +
-        readerMenu("marks", "Lists", '<button id="mark-to-try"></button>') +
+        readerMenu("marks", "Lists", "") +
         "</div>") +
     "</div><div class=row id=options>" +
     input("portions", translate("Portions"), d.base || 1, "number") +
@@ -4046,7 +4178,7 @@ async function read(id) {
   app
     .querySelectorAll(".readerActions .manageMenu")
     .forEach((menu) => bindHeaderMenu(menu, null));
-  if (!current.draft) membershipButtons();
+  if (!current.draft) renderMarks();
   if (page.portions) el("portions").value = page.portions;
   el("options").oninput = () => {
     page.portions = val("portions");

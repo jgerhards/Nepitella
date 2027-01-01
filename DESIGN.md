@@ -61,3 +61,5 @@ Only the management tree binds drag handlers. An assignment can include a source
 ## Personal lists
 
 Favorites and To try are independent many-to-many relations between Preferences and published recipes. The membership endpoint sets an explicit desired state for the authenticated account. It locks the visible recipe and rejects drafts. Loading intersects both lists with the current visibility policy. Hiding a recipe preserves membership, deletion removes it. No list state belongs in recipe exports, versions or copies.
+
+Custom lists use RecipeList with an owner referencing Preferences and a separate membership table. Routes use stable list IDs so renaming keeps bookmarks valid. Only the authenticated owner's lists are resolved. Serialize list edits on that account's Preferences row and enforce unique normalized names per account in PostgreSQL. Reserve built-in names in both supported languages. Filter reads and copies to visible published recipes. The demo reset must clear custom lists even for the retained administrator.
