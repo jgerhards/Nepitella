@@ -52,4 +52,4 @@
 - [ ] Add browser regression coverage for clipboard, undo, timers, touch cooking and real-device preferences. Test keyboard and screen-reader access.
 - [ ] Migrate legacy plain-text timers with user review.
 - [ ] Review storage for unused pasted photos and history retention.
-- [ ] Require passing checks through GitHub branch rules before production. Review the Pillow advisory exception on every dependency update.
+- [ ] Review the Pillow advisory exception on every dependency update.
