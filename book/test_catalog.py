@@ -7,12 +7,21 @@ from .models import CatalogEntry, Format, Preferences, Recipe, User
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
 class CatalogTests(TestCase):
+    def verified_login(self, user):
+        import time
+
+        self.client.force_login(user)
+        session = self.client.session
+        session["verified"] = True
+        session["fresh"] = int(time.time())
+        session.save()
+
     def setUp(self):
         self.user = User.objects.create_user("manager", is_staff=True)
         self.pref = Preferences.objects.create(
             user=self.user, manager=True, secret="ok"
         )
-        self.client.force_login(self.user)
+        self.verified_login(self.user)
         session = self.client.session
         session["verified"] = True
         session.save()
@@ -60,7 +69,7 @@ class CatalogTests(TestCase):
         self.pref.manager = False
         self.pref.save()
         self.assertEqual(self.change("detach", "Quick").status_code, 403)
-        self.client.force_login(stranger)
+        self.verified_login(stranger)
         self.assertEqual(
             self.api("load").json()["categories"], ["Fruit", "Fruit/Pears", "Quick"]
         )
@@ -302,7 +311,7 @@ class CatalogTests(TestCase):
         self.assertEqual(
             self.api("load").json()["rows"][0]["edited"], self.recipe.edited.isoformat()
         )
-        self.client.force_login(other)
+        self.verified_login(other)
         self.assertEqual(
             self.save_doc("Denied", copyFrom=self.recipe.pk, copyVersion=1).status_code,
             403,

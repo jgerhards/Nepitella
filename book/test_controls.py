@@ -1,13 +1,16 @@
 import fcntl
 import tempfile
+import time
 from pathlib import Path
 from threading import Thread
 from unittest.mock import patch
 
+import pyotp
 from django.test import Client, TestCase, override_settings
 
 from . import backup_reset
 from .models import AmountTerm, Format, Ingredient, Language, Preferences, Recipe, User
+from .views import cipher
 
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
@@ -34,6 +37,7 @@ class ControlTests(TestCase):
     def verify(self, user):
         self.client.force_login(user)
         session = self.client.session
+        session["fresh"] = int(time.time())
         session["verified"] = True
         session.save()
 
@@ -79,6 +83,119 @@ class ControlTests(TestCase):
             self.api("ingredient", id=item["id"], remove="yes").json()["ingredients"],
             [],
         )
+
+    def test_required_enrollment_and_recovery(self):
+        client = Client()
+        pw = "orange lemon tart"
+        reader = User.objects.create_user("enrolling", password=pw)
+        auth = {"username": reader.username, "password": pw}
+
+        def signin(**fields):
+            return client.post("/login/", {**auth, **fields}, secure=True)
+
+        setup = signin()
+        self.assertEqual(client.get("/", secure=True).status_code, 302)
+        secret = setup.context["manual"]
+        result = signin(code=pyotp.TOTP(secret).now())
+        codes = result.context["codes"]
+        self.assertEqual(len(codes), 8)
+        self.assertNotIn(codes[0], reader.preferences.recovery)
+        client.logout()
+        self.assertIsNone(signin(recovery="bad").context.get("manual"))
+        new = signin(recovery=codes[0]).context["manual"]
+        self.assertNotEqual(secret, new)
+        self.assertEqual(len(signin(code=pyotp.TOTP(new).now()).context["codes"]), 8)
+        client.logout()
+        self.assertIsNone(signin(recovery=codes[0]).context.get("manual"))
+
+    def test_session_ownership_and_expiry(self):
+        other = Client()
+        other.force_login(self.admin)
+        rows = self.api("sessions").json()["sessions"]
+        self.assertEqual(len(rows), 2)
+        token = next(x["id"] for x in rows if not x["current"])
+        self.assertEqual(self.api("revoke_session", id="bad").status_code, 403)
+        self.assertEqual(self.api("revoke_session", id=token).status_code, 200)
+        self.assertEqual(other.get("/", secure=True).status_code, 302)
+        session = self.client.session
+        session["fresh"] = 0
+        session.save()
+        self.assertEqual(self.api("backup_schedule", hour=5).status_code, 428)
+        session = self.client.session
+        session["active_at"] = 1
+        session.save()
+        self.assertEqual(self.api("load").status_code, 302)
+
+    def test_temporary_expiration_and_reactivation(self):
+        from django.utils import timezone
+
+        args = {
+            "username": "fresh",
+            "password": "honey crumble custard",
+            "role": "visitor",
+            "active": "yes",
+        }
+        self.assertEqual(self.api("account", **args).status_code, 200)
+        user = User.objects.get(username="fresh")
+        pref = user.preferences
+        pref.temporary_until = timezone.now()
+        pref.save()
+        client = Client()
+        self.assertContains(client.post("/login/", args, secure=True), "expired")
+        args.update(id=user.pk, password="oatmeal blueberry crumble")
+        self.assertEqual(self.api("account", **args).status_code, 200)
+        secret = client.post("/login/", args, secure=True).context["manual"]
+        args.update(new="maple fig", confirm="maple fig", code=pyotp.TOTP(secret).now())
+        self.assertContains(client.post("/login/", args, secure=True), "Recovery codes")
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("maple fig"))
+        for active in ("no", "yes"):
+            self.assertEqual(
+                self.api(
+                    "account", id=user.pk, role="visitor", active=active
+                ).status_code,
+                200,
+            )
+        self.assertEqual(client.get("/", secure=True).status_code, 302)
+        self.assertTrue(Preferences.objects.get(pk=pref.pk).secret)
+
+    def test_blocklist_and_throttling(self):
+        import hashlib
+
+        from django.test import RequestFactory
+
+        from .views import acceptable, source_limited
+
+        phrase = "unusual garden vegetables"
+        with override_settings(
+            BREACHED_DIGESTS={hashlib.sha256(phrase.encode()).hexdigest()}
+        ):
+            self.assertFalse(acceptable(phrase, True))
+            self.assertFalse(acceptable("password2026!", True))
+        request = RequestFactory().post(
+            "/", REMOTE_ADDR="test-peer-" + str(time.time_ns())
+        )
+        with patch("book.views.time") as clock:
+            clock.time.return_value = 900
+            for _ in range(60):
+                self.assertFalse(source_limited(request))
+            self.assertTrue(source_limited(request))
+            clock.time.return_value = 1200
+            self.assertFalse(source_limited(request))
+
+    def test_reauthentication(self):
+        secret = pyotp.random_base32()
+        self.admin.set_password("bread and potatoes")
+        self.admin.save()
+        Preferences.objects.filter(user=self.admin).update(
+            secret=cipher.encrypt(secret.encode()).decode()
+        )
+        self.verify(self.admin)
+        args = {"current": "bread and potatoes", "code": pyotp.TOTP(secret).now()}
+        self.assertEqual(len(self.api("recovery_codes", **args).json()["codes"]), 8)
+        self.assertEqual(self.api("reauth", **args).status_code, 400)
+        self.verify(self.other)
+        self.assertEqual(self.api("backup_schedule", hour=5).status_code, 403)
 
     def test_backup_schedule(self):
         self.assertEqual(self.api("load").json()["backupHour"], 3)
@@ -314,15 +431,27 @@ class ControlTests(TestCase):
             "/recipes/1/edit/extra/",
         ):
             self.assertEqual(self.client.get(path, secure=True).status_code, 404)
-        User.objects.create_user("reader", pk=3, password="test-login")
+        reader = User.objects.create_user("reader", pk=3, password="test-login")
         for target, expected in [
             ("/preferences/", "/preferences/"),
             ("//example.org/", "/"),
             ("/api/", "/"),
         ]:
+            secret = pyotp.random_base32()
+            Preferences.objects.update_or_create(
+                user=reader,
+                defaults={
+                    "secret": cipher.encrypt(secret.encode()).decode(),
+                    "last": -1,
+                },
+            )
             response = Client().post(
                 "/login/?next=" + target,
-                {"username": "reader", "password": "test-login"},
+                {
+                    "username": "reader",
+                    "password": "test-login",
+                    "code": pyotp.TOTP(secret).now(),
+                },
                 secure=True,
             )
             self.assertEqual(response.url, expected)

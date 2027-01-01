@@ -2,6 +2,8 @@
 
 ## Priority issues
 
+- [ ] Provision and refresh an extended offline breached-password index on the future deployment host.
+
 - [ ] Prepare isolated stable and demo deployments, trusted public HTTPS, external security review and a setup wizard. Keep the existing deployment private.
 - [ ] Collect localized homepage release notes automatically for each development-to-stable merge and enforce coverage for all interface languages.
 
@@ -10,7 +12,6 @@
 - [ ] [#27 Local translation service for recipes and selected dictionary terms](https://github.com/jgerhards/Nepitella/issues/27). Include ingredient names and their shopping aliases, falling back to the original name when a translation is missing. Preserve original content, review translations by language and release model memory when idle.
 - [ ] [#20 Support variations, shared steps and simultaneous cooking](https://github.com/jgerhards/Nepitella/issues/20)
 - [ ] [#21 Preserve recipe content when switching templates](https://github.com/jgerhards/Nepitella/issues/21)
-- [ ] [#22 Strengthen sign-in and temporary password handling](https://github.com/jgerhards/Nepitella/issues/22)
 - [ ] [#23 Configure backups and verify restores](https://github.com/jgerhards/Nepitella/issues/23). Extend administrator settings under Management → Backups.
   - [ ] Configure frequency and time, backups after changes, or both. Combine rapid edits into one backup.
   - [ ] Configure retention and encrypted off-host copies using destinations approved on the server. Keep credentials outside the web app.
@@ -40,13 +41,10 @@
 
 - [ ] Design account creation and first-login setup. Ask for the starting language before populating default lists and other localized starter content. Preserve existing choices and avoid creating duplicate lists on subsequent logins.
 
-- [ ] Require every user to choose, configure and verify a second factor on first login before accessing cookbook data. Preserve existing enrollments.
-- [ ] Add recovery codes, lost-device recovery, source-based throttling, breached-password screening, session controls and fresh verification for sensitive administrative actions.
 
 - [ ] Distinguish full visitors from restricted visitors who can only see recipes explicitly shared with them. Cover all access paths in [#32](https://github.com/jgerhards/Nepitella/issues/32). Decide separately whether to support share links.
-- [ ] Deactivate and reactivate accounts. Block sign-in and existing sessions while inactive, then restore access with favorites, lists and preferences intact.
 - [ ] Keep recipe author attribution after account deletion. Preserve the display credit independently of login details.
-- [ ] Support hardware security keys for sign-in alongside the work in [#22](https://github.com/jgerhards/Nepitella/issues/22).
+- [ ] Support hardware security keys for sign-in.
 - [ ] Add a rolling event log for sign-in failures, account and permission changes, destructive actions and backup failures. Proposed limits are 14 days and 10 MiB total, whichever is reached first. Restrict access to administrators, omit credentials, recipe content and browsing activity, and test expiry and rotation.
 
 ## Other open work

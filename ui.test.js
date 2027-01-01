@@ -1423,7 +1423,13 @@ test("Settings menu offers security settings and reader actions support keyboard
   gear.click();
   assert.deepEqual(
     [...d.querySelectorAll("#accountChoices button")].map((b) => b.textContent),
-    ["Preferences", "Change password", "Set up authenticator", "Sign out"],
+    [
+      "Preferences",
+      "Change password",
+      "Set up authenticator",
+      "Active sessions",
+      "Sign out",
+    ],
   );
   d.querySelector("#accountChoices button:nth-child(2)").click();
   assert.ok(d.querySelector("dialog[open] #securityNew"));
@@ -1754,4 +1760,27 @@ test("Authenticator setup confirms the code before changing settings", async (t)
     d.querySelector("#accountChoices").textContent,
     /Set up authenticator/,
   );
+});
+
+test("Settings show current session and replace codes only after verification", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  w.fixture.hasAuthenticator = true;
+  await w.api.library();
+  w.request = async (action) =>
+    action === "sessions"
+      ? { sessions: [{ current: true, active: 100 }] }
+      : { codes: ["sample-code"] };
+  const click = (label) =>
+    [...d.querySelectorAll("#accountChoices button")]
+      .find((b) => b.textContent === label)
+      .click();
+  click("Active sessions");
+  await waitFor(() => d.querySelector("dialog"));
+  assert.match(d.querySelector("dialog").textContent, /This session/);
+  d.querySelector("dialog").close();
+  click("Replace recovery codes");
+  assert.equal(d.querySelector("dialog pre"), null);
+  await d.querySelector("dialog form").onsubmit({ preventDefault() {} });
+  assert.equal(d.querySelector("dialog pre").textContent, "sample-code");
 });
