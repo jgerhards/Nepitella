@@ -40,7 +40,8 @@
 
 - [ ] Design account creation and first-login setup. Ask for the starting language before populating default lists and other localized starter content. Preserve existing choices and avoid creating duplicate lists on subsequent logins.
 
-- [ ] Implement authenticated password changes from Settings, replacing the demo notice. Verify the current password and test session handling.
+- [ ] Require every user to choose, configure and verify a second factor on first login before accessing cookbook data. Preserve existing enrollments.
+- [ ] Add recovery codes, lost-device recovery, source-based throttling, breached-password screening, session controls and fresh verification for sensitive administrative actions.
 
 - [ ] Distinguish full visitors from restricted visitors who can only see recipes explicitly shared with them. Cover all access paths in [#32](https://github.com/jgerhards/Nepitella/issues/32). Decide separately whether to support share links.
 - [ ] Deactivate and reactivate accounts. Block sign-in and existing sessions while inactive, then restore access with favorites, lists and preferences intact.

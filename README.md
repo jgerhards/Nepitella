@@ -228,3 +228,9 @@ Maintainers can open History while viewing or editing a saved recipe. Select an 
 Click the sprig for your lists, the three latest recipes and update notes. Choose a featured list in Preferences. It defaults to To try and follows renames. Deleting a featured list falls back to To try if available, otherwise the dashboard links to Preferences. Set an optional display name in Preferences for the greeting and recipe bylines. Leave it empty to omit your name. Guided cooking remembers the latest step and portions for your account in this browser. Return home to resume. Finishing, exiting cooking or changing the recipe ends that shortcut.
 
 Folders and recipes are sorted alphabetically, with recipes above subfolders. Hover over a recipe to preview its description. Managers can add a top-level category from the folder menu. In category management, press Delete after selecting recipes to open the confirmation flow.
+
+## Account security
+
+Open the settings gear and choose **Change password**. Enter your current password and confirm the new one. With two-factor authentication, use a fresh authenticator code and at least 8 characters. Otherwise use at least 15 characters, including for temporary passwords. Up to 256 characters are allowed, including spaces. Common passwords are rejected. Existing passwords remain valid.
+
+Maintainers enroll at sign-in. Visitors can choose **Set up authenticator** under the gear. Enter your password, scan the QR code or enter the key in an authenticator app such as Google Authenticator, then confirm a six-digit code within five minutes. Keep your authenticator accessible. There are no self-service recovery codes yet. Both changes end other sessions.

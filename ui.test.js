@@ -1416,17 +1416,17 @@ test("Personal lists are independent, searchable, reloadable and recover from fa
   await mark("to-try").onclick();
   assert.equal(mark("to-try").getAttribute("aria-pressed"), "false");
 });
-test("Settings menu offers the demo notice and reader actions support keyboard dismissal", async (t) => {
+test("Settings menu offers security settings and reader actions support keyboard dismissal", async (t) => {
   const { w, d } = await treeFixture(t);
   await w.api.library();
   const gear = d.querySelector("[aria-controls=accountChoices]");
   gear.click();
   assert.deepEqual(
     [...d.querySelectorAll("#accountChoices button")].map((b) => b.textContent),
-    ["Preferences", "Change password", "Sign out"],
+    ["Preferences", "Change password", "Set up authenticator", "Sign out"],
   );
   d.querySelector("#accountChoices button:nth-child(2)").click();
-  assert.match(d.querySelector("dialog[open]").textContent, /demo/);
+  assert.ok(d.querySelector("dialog[open] #securityNew"));
   d.querySelector("dialog").close();
   await w.api.read(7);
   const more = d.querySelector("[aria-controls=moreChoices]");
@@ -1729,5 +1729,29 @@ test("German changelog has a translation for every homepage update", async (t) =
   assert.doesNotMatch(
     updates,
     /Choose|Preview|Continue|Display name|Sort results|Duplicate|Copy a recipe|changelog|Administrators/,
+  );
+});
+
+test("Authenticator setup confirms the code before changing settings", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.library();
+  const calls = [];
+  w.request = async (action) => {
+    calls.push(action);
+    return { qr: "abc", manual: "KEY" };
+  };
+  d.querySelector("#accountChoices button:nth-child(3)").click();
+  const form = d.querySelector("dialog form");
+  const send = () => form.onsubmit({ preventDefault() {} });
+  await send();
+  assert.ok(d.querySelector("#securityCode"));
+  assert.ok(!w.fixture.hasAuthenticator);
+  await send();
+  assert.deepEqual(calls, ["begin_authenticator", "confirm_authenticator"]);
+  assert.equal(w.fixture.hasAuthenticator, true);
+  assert.doesNotMatch(
+    d.querySelector("#accountChoices").textContent,
+    /Set up authenticator/,
   );
 });

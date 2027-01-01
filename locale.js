@@ -39,8 +39,28 @@ const translations = {
   Copy: "Kopieren",
   Settings: "Einstellungen",
   "Change password": "Passwort ändern",
-  "Password changes are not available in this demo yet.":
-    "In dieser Demo kannst du dein Passwort noch nicht ändern.",
+  "Set up authenticator": "Authenticator einrichten",
+  "Show QR code": "QR-Code anzeigen",
+  "Current password": "Aktuelles Passwort",
+  "New password": "Neues Passwort",
+  "Confirm password": "Passwort bestätigen",
+  "Authenticator code": "Authenticator-Code",
+  Activate: "Aktivieren",
+  "Check your password and use a fresh code.":
+    "Prüfe dein Passwort und verwende einen neuen Code.",
+  "Choose a different, uncommon password and confirm it.":
+    "Wähle ein anderes, ungewöhnliches Passwort und bestätige es.",
+  "8–256 characters with 2FA.": "8–256 Zeichen mit 2FA.",
+  "15–256 characters without 2FA.": "15–256 Zeichen ohne 2FA.",
+  "Use an uncommon passphrase. Other sessions will end.":
+    "Verwende eine ungewöhnliche Passphrase. Andere Sitzungen werden beendet.",
+  "Scan or enter this key in your authenticator within five minutes. Other sessions will end.":
+    "Scanne den QR-Code oder gib den Schlüssel innerhalb von fünf Minuten in deiner Authenticator-App ein. Andere Sitzungen werden beendet.",
+  "Try again in five minutes": "Versuche es in fünf Minuten erneut.",
+  "Setup expired. Start again.":
+    "Einrichtung abgelaufen. Bitte erneut starten.",
+  "Use an uncommon temporary password of 15 to 256 characters.":
+    "Verwende ein ungewöhnliches vorläufiges Passwort mit 15 bis 256 Zeichen.",
   "Invalid list selection.": "Ungültige Listenauswahl.",
   "Good morning": "Guten Morgen",
   "Good afternoon": "Guten Tag",
