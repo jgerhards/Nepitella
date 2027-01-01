@@ -13,7 +13,7 @@
 
 ## Personal collections
 
-- [ ] Let users create their own named recipe groups, such as “Spanish night” with sangria and paella. Allow an optional group description. Explore adding extra ingredients directly to a group, such as ice for the drinks. Decide separately whether users can share or publish groups. Keep these separate from shared categories.
+- [ ] Before implementing personal recipe groups, ask whether to combine groups and lists. Let users create their own named recipe groups, such as “Spanish night” with sangria and paella. Allow an optional group description. Explore adding extra ingredients directly to a group, such as ice for the drinks. Decide separately whether users can share or publish groups. Keep these separate from shared categories.
 
 ## Recipe authoring and discovery
 

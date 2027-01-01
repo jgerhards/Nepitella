@@ -136,6 +136,43 @@ class AccessTests(TestCase):
         self.assertEqual(data["lists"]["favorites"], [recipe.pk])
         self.assertFalse(any(v for k, v in data["lists"].items() if k != "favorites"))
 
+    def test_featured_list_lifecycle(self):
+        self.client.force_login(self.reader)
+        recipe = Recipe.objects.create(owner=self.author, draft=False)
+        self.api("membership", list="to-try", id=recipe.pk, enabled="yes")
+        self.assertEqual(self.api("load").json()["featuredList"], "to-try")
+        result = self.api("rename_list", list="to-try", name="Next").json()
+        self.assertEqual(result["lists"]["to-try"], [recipe.pk])
+        self.assertEqual(result["listNames"]["to-try"], "Next")
+        self.assertEqual(self.api("create_list", name="next").status_code, 409)
+        result = self.api("create_list", name="Dinner").json()
+        key = next(k for k in result["listNames"] if k != "to-try")
+        self.assertEqual(
+            self.api("rename_list", list="to-try", name="Dinner").status_code, 409
+        )
+        self.assertEqual(self.api("timer", featuredList=key).status_code, 200)
+        self.assertEqual(self.api("load").json()["featuredList"], key)
+        self.client.force_login(User.objects.create_user("other"))
+        self.assertEqual(self.api("timer", featuredList=key).status_code, 400)
+        self.assertEqual(self.api("load").json()["featuredList"], "to-try")
+        self.client.force_login(self.reader)
+        self.assertEqual(
+            self.api("delete_list", list=key).json()["featuredList"], "to-try"
+        )
+        self.api("delete_list", list="to-try")
+        data = self.api("load").json()
+        self.assertNotIn("to-try", data["lists"])
+        self.assertEqual(data["featuredList"], "")
+        self.assertEqual(self.api("timer", featuredList="to-try").status_code, 400)
+        self.assertEqual(
+            self.api(
+                "membership", list="to-try", id=recipe.pk, enabled="yes"
+            ).status_code,
+            400,
+        )
+        self.assertEqual(self.api("create_list", name="To try").status_code, 200)
+        self.assertTrue(Recipe.objects.filter(pk=recipe.pk).exists())
+
     def test_permissions(self):
         Recipe.objects.create(owner=self.author, private=True, draft=False)
         Recipe.objects.create(owner=self.author, draft=True)

@@ -42,6 +42,7 @@ function editor(t) {
   };
   w.fixture = {
     rows: [],
+    lists: { favorites: [], "to-try": [] },
     language: "en",
     languages: [],
     manager: true,
@@ -368,7 +369,7 @@ test("Only Preferences controls visibility and list creation is scoped", async (
   await w.api.library(false, false, "templates");
   assert.match(d.querySelector("#app").textContent, /New template/);
   await w.api.preferences();
-  assert.equal(d.querySelectorAll(".prefRow select").length, 3);
+  assert.equal(d.querySelectorAll(".prefRow select").length, 4);
   const calls = [];
   w.request = async (action, fields) => {
     calls.push([action, fields.setting, fields.enabled]);
@@ -1466,7 +1467,11 @@ test("Manage lists supports validation, copies, renaming and confirmed deletion"
     const empty = action === "delete_list";
     return {
       listNames: empty ? {} : { "list-8": data.name },
-      lists: empty ? {} : { "list-8": [7] },
+      lists: {
+        "to-try": [],
+        favorites: [],
+        ...(empty ? {} : { "list-8": [7] }),
+      },
     };
   };
   const submit = async (name) => {
@@ -1527,4 +1532,87 @@ test("View submenu and reader include private lists and safely handle stale link
   w.history.replaceState(null, "", "/lists/list-8/");
   await w.api.startApp();
   assert.equal(d.querySelector("h1").textContent, "List unavailable");
+});
+
+test("Header hover and search order match the dashboard navigation", async (t) => {
+  const w = editor(t),
+    d = w.document;
+  await w.api.library();
+  assert.deepEqual(
+    [...d.querySelectorAll("#nav .manageToggle")].map((b) => b.textContent),
+    ["Management", "Recipes", "Lists", "Drafts", "Templates"],
+  );
+  for (const key of ["recipes", "drafts", "templates"])
+    assert.ok(
+      d
+        .querySelector("#" + key + "Choices")
+        .firstElementChild.matches("form.menuSearch"),
+    );
+  const gear = d.querySelector("#accountMenu .manageMenu");
+  gear.onpointerenter({ pointerType: "mouse" });
+  assert.equal(d.querySelector("#accountChoices").hidden, false);
+  gear.onpointerleave({ pointerType: "mouse" });
+  assert.equal(d.querySelector("#accountChoices").hidden, true);
+});
+test("Dashboard honors the selected list, renamed default and deleted list", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.lists = { favorites: [7], "to-try": [], "list-3": [7] };
+  w.fixture.listNames = { "to-try": "Later", "list-3": "<b>Dinner</b>" };
+  await w.api.library(false, true);
+  assert.match(d.querySelector(".homeLinks").textContent, /Later0 recipes/);
+  await w.api.preferences();
+  d.querySelector("#featuredList").value = "list-3";
+  const calls = [];
+  w.request = async (a, data) => {
+    if (a === "timer") calls.push(data.featuredList);
+    return w.fixture;
+  };
+  await w.api.savePrefs();
+  assert.deepEqual(calls, ["list-3"]);
+  await w.api.library(false, true);
+  assert.equal(
+    d.querySelector(".homeLinks a:nth-child(2)").pathname,
+    "/lists/list-3/",
+  );
+  assert.match(d.querySelector(".homeLinks").textContent, /Dinner.*1 recipe/);
+  assert.equal(d.querySelector(".homeLinks b"), null);
+  d.querySelector("[aria-controls=homeListChoices]").click();
+  assert.equal(d.querySelector("#homeListChoices").hidden, false);
+  assert.equal(d.querySelectorAll("#homeListChoices button").length, 3);
+  w.fixture.lists = { favorites: [] };
+  w.fixture.listNames = {};
+  w.fixture.featuredList = "";
+  await w.api.library(false, true);
+  assert.equal(
+    d.querySelector(".homeLinks a:nth-child(2)").pathname,
+    "/preferences/",
+  );
+  assert.equal(d.querySelectorAll("#homeListChoices button").length, 1);
+  await w.api.library(false, false, "to-try");
+  assert.equal(d.querySelector("h1").textContent, "List unavailable");
+});
+test("List trees keep only matching paths, read-only previews and uncategorized entries", async (t) => {
+  const { w, d } = await treeFixture(t);
+  w.fixture.rows[0].data.description = "Sweet";
+  w.fixture.rows.push(
+    { id: 9, date: "2026-03-01", data: { title: "Soup", category: "Food" } },
+    { id: 10, date: "2026-03-02", data: { title: "Cake" } },
+  );
+  w.fixture.lists.favorites = [7, 10];
+  await w.api.library(false, false, "favorites");
+  assert.deepEqual(
+    [...d.querySelectorAll("#folders details")].map((f) => f.dataset.path),
+    ["Fruit", "Fruit/Pears", ""],
+  );
+  assert.doesNotMatch(d.querySelector("#folders").textContent, /Soup|Food/);
+  const button = d.querySelector("#folders .treeRecipe");
+  button.onpointerenter({ pointerType: "mouse" });
+  assert.match(d.querySelector("#recipeTip").textContent, /Sweet/);
+  for (const target of [button, d.querySelector("#folders summary")]) {
+    target.dispatchEvent(new w.MouseEvent("contextmenu", { bubbles: true }));
+    assert.equal(target.draggable, false);
+    assert.equal(d.querySelector("dialog"), null);
+  }
+  await w.api.library(false, false, "to-try");
+  assert.equal(d.querySelectorAll("#folders details").length, 0);
 });

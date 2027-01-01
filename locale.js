@@ -1,5 +1,15 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Featured list": "Hervorgehobene Liste",
+  "My lists": "Meine Listen",
+  "Choose a list": "Liste auswählen",
+  None: "Keine",
+  recipe: "Rezept",
+  recipes: "Rezepte",
+  list: "Liste",
+  lists: "Listen",
+  "Start cooking a recipe to resume it here.":
+    "Starte den Kochmodus, um hier weiterzukochen.",
   Manage: "Verwalten",
   "Add new": "Neu anlegen",
   "New list": "Neue Liste",

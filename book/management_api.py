@@ -136,6 +136,8 @@ def clear_demo(request):
     User.objects.exclude(pk=request.user.pk).delete()
     Preferences.objects.filter(user=request.user).update(
         language="en",
+        to_try_name="",
+        featured_list="to-try",
         offset=0,
         overrides={},
         manager=False,

@@ -93,7 +93,7 @@ dialog{max-width:min(94vw,540px);color:var(--ink);background:var(--panel);border
 #globalSearch{display:flex;align-items:center;flex:1 1 155px;max-width:220px;min-width:0;margin:0}
 #headerQuery{flex:1;min-width:0;width:100%;margin:0;border-radius:10px 0 0 10px}
 #globalSearch button{display:grid;place-items:center;min-height:44px;min-width:44px;border-radius:0 10px 10px 0;border-left:0}
-@media(max-width:1100px){header{padding:10px 3%;gap:8px}#nav{order:1;flex:1 0 100%}#globalSearch{max-width:200px}#accountMenu{margin-left:auto}}
+@media(max-width:1100px){header{padding:10px 3%;gap:8px}#nav{order:1;flex:1 0 100%}#globalSearch{max-width:200px}#globalSearch{margin-left:auto}}
 @media(max-width:600px){#globalSearch{flex-basis:125px}#nav button{font-size:.94rem;padding:8px 10px;min-height:44px}}
 .manageOptions,.dictOptions{display:grid;position:absolute;gap:0;width:max-content;min-width:11rem;max-width:calc(100vw - 16px);padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 6px 20px #0002;z-index:10}
 .manageOptions{top:100%;left:0}
@@ -251,7 +251,7 @@ body:not(.dark,.alpine,.cornflower):has(#homeContent){--paper:#fcf8f3;--mast:#cc
 #homeContent h1{margin:0 0 4px;font-size:clamp(2rem,3vw,3rem)}
 #homeContent time{font-size:1.2rem;opacity:.8}
 .newsGrid{display:grid;grid-template-columns:minmax(0,1.76fr) minmax(16rem,1fr);gap:2.2vw;margin-top:20px;align-items:start}
-.latest{grid-row:span 2}
+
 .latest,.updates{border-top:1px solid var(--line);padding-top:20px}
 .newsGrid h2{font-size:clamp(1.6rem,2.2vw,2.35rem)}
 .newsGrid h3,.homeEntry strong{display:block;font:bold clamp(1.35rem,2vw,2rem)/1.16 var(--title);margin:0 0 10px}
@@ -268,7 +268,7 @@ body:not(.dark,.alpine,.cornflower):has(#homeContent){--paper:#fcf8f3;--mast:#cc
 .updates h3{font-size:1.4rem;margin:22px 0 3px}
 .updates details{background:transparent;padding:10px 0;border:0}
 .updates summary{color:var(--leaf);text-decoration:underline}
-@media(max-width:1050px){.newsGrid{grid-template-columns:100%;gap:24px}.resumeCard{grid-row:1}.latest{grid-row:auto}}
+@media(max-width:1050px){.newsGrid{grid-template-columns:100%;gap:24px}}
 @media(max-width:550px){#homeContent{padding-top:16px}.homeEntry img{width:32%;aspect-ratio:1}.homeEntry .snippet{font-size:.94rem}}
 #accountMenu .manageToggle{display:grid;place-items:center;min-width:44px}
 #accountMenu [aria-current=page]{color:white;background:var(--action)}
@@ -279,8 +279,7 @@ body:not(.dark,.alpine,.cornflower):has(#homeContent){--paper:#fcf8f3;--mast:#cc
 #mark-favorites{border-radius:8px 0 0 8px;border-right:none}
 .starGroup .manageToggle{border-radius:0 8px 8px 0;min-width:44px}
 #mark-favorites[aria-pressed=true]{background:var(--action);color:white}
-.homeLinks{gap:18px;margin-top:8px}
-.homeLinks a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+
 @media(max-width:600px){.readerActions button{font-size:.94rem}}
 #accountChoices,#marksChoices{left:auto;right:0}
 #marksChoices,#viewLists{max-height:min(55dvh,26rem);overflow-y:auto;max-width:min(19rem,calc(100vw - 24px));grid-template-columns:minmax(0,1fr)}
@@ -293,7 +292,29 @@ body:not(.dark,.alpine,.cornflower):has(#homeContent){--paper:#fcf8f3;--mast:#cc
 .listRow button:first-child{margin-right:auto;overflow-wrap:anywhere;text-align:left;background:transparent;border:0;color:var(--leaf);font-weight:650}
 .listRow button:first-child:hover{text-decoration:underline}
 @media(pointer:coarse){.manageOptions button:not([type=submit]),#nav .manageOptions button:not([type=submit]),.listRow button{min-height:44px}}
-@media(max-width:600px){.listRow button:first-child{width:100%}#globalSearch{order:1;max-width:185px}#nav{order:2}}
+@media(max-width:600px){.listRow button:first-child{width:100%}header:has(#globalSearch){display:grid;grid-template-columns:1fr auto}header .brand{grid-column:span 2}#globalSearch{order:1;max-width:185px;width:100%}#accountMenu{order:2}#nav{order:3;grid-column:span 2}}
+header form[role=search]{border:1px solid var(--line);border-radius:10px;background:var(--panel);gap:0}
+header form[role=search]:focus-within{outline:2px solid var(--leaf);outline-offset:2px}
+header form[role=search] :is(input,button),#nav .menuSearch button{background:transparent;border:0;outline:none;margin:0}
+header form[role=search] button:focus-visible{background:var(--soft)}
+#nav .menuSearch{width:min(14rem,calc(100vw - 42px));margin:1px 0 3px}
+#nav .menuSearch :is(input,button){min-height:32px;height:32px;padding:3px 8px;min-width:0}
+#nav .menuSearch button{min-width:34px}
+#nav .menuSearch svg{width:16px;height:16px}
+@media(pointer:coarse){#nav .menuSearch :is(input,button){height:44px}#nav .menuSearch button{min-width:44px}}
+.newsGrid{border-top:1px solid var(--line);padding-top:18px;row-gap:20px}
+.homeLinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-self:stretch}
+.homeLinks>a,.homeLinks .manageToggle{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:6px;min-width:0;padding:clamp(10px,1.3vw,20px);color:var(--ink);border:1px solid var(--line);background:var(--panel);text-decoration:none;border-radius:14px;min-height:108px;overflow-wrap:anywhere}
+.homeLinks .manageToggle{width:100%}
+.homeLinks>a:hover,.homeLinks .manageToggle:is(:hover,[aria-expanded=true]){background:var(--soft);border-color:var(--leaf)}
+.homeLinks strong{font:bold clamp(1.15rem,1.6vw,1.6rem)/1.15 var(--title)}
+.homeLinks span{font-size:.94rem;font-weight:400}
+#homeListChoices{overflow-y:auto;max-height:45dvh;max-width:min(19rem,calc(100vw - 20px));grid-template-columns:minmax(0,1fr)}
+.newsGrid .resumeCard{padding:16px;align-self:stretch}
+.newsGrid .resumeCard h2{margin-bottom:6px;font-size:1.45rem}
+.newsGrid .resumeCard h3{margin:0;font-size:1.15rem}
+.newsGrid .resumeCard progress{margin:3px 0 8px}
+@media(max-width:550px){.homeLinks{grid-template-columns:repeat(2,minmax(0,1fr))}.homeLinks .manageMenu{grid-column:span 2}.homeLinks .manageToggle{min-height:44px;flex-direction:row;align-items:center;justify-content:space-between}}
 </style><body>
 <script>
 const appearanceMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
