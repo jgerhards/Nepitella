@@ -17,6 +17,8 @@
 
 ## Recipe authoring and discovery
 
+- [ ] Add Cancel beside Resume in the dashboard’s Continue cooking card so users can clear saved cooking progress without reopening the recipe.
+
 - [ ] Let readers toggle between a short recipe description preview and the full description.
 
 - [ ] Add a special ingredients-only recipe type for marinades and similar recipes. Allow blank or descriptive amounts such as “many” or “a little”, skip numeric scaling for those entries and require no instructions.
