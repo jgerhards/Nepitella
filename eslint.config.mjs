@@ -4,19 +4,25 @@ import globals from "globals";
 export default [
   js.configs.recommended,
   {
-    files: ["client.js", "locale.js"],
+    files: ["client.js", "locale.js", "appearance.js"],
     languageOptions: {
       sourceType: "script",
       globals: { ...globals.browser, find: "off" },
     },
     rules: {
-      // Django templates and generated onclick handlers call global functions.
+      // Shared scripts expose functions across assets.
       "no-unused-vars": ["error", { vars: "local" }],
     },
   },
   {
     files: ["client.js"],
-    languageOptions: { globals: { translate: "readonly", german: "writable" } },
+    languageOptions: {
+      globals: {
+        applyAppearance: "readonly",
+        translate: "readonly",
+        german: "writable",
+      },
+    },
   },
   {
     files: ["check.js", "ui.test.js"],

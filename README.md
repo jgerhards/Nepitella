@@ -240,3 +240,11 @@ Store the eight recovery codes offline. Existing users should select **Settings 
 **Settings → Active sessions** lets you sign out another session. Sessions expire after an hour without server requests or twelve hours total. Administrative changes and remote sign-out require verification within five minutes.
 
 Password checks run locally. For additional known-compromised passwords, mount a restricted read-only index and set BREACHED_PASSWORD_FILE in the web container to its path. Supply a curated list of SHA-256 digests of UTF-8 passwords, one hexadecimal digest per line. Restart to refresh it. Size the list for available memory. No password is sent to external services.
+
+## Application security
+
+After database migrations, run `bash provision.sh` before starting the web service. Run it again when switching deployment profiles. The script applies runtime-grants.sql to the dedicated application database and verifies critical permissions before committing. Keep database administration credentials outside the web container.
+
+Use the bundled same-origin scripts and stylesheet. Serve the assets path through the application with its original content types. The browser policy disallows inline scripts, HTML event handlers, inline styles and third-party scripts.
+
+Uploads accept one static JPEG, PNG or WebP up to 8 MB and 20 megapixels per request. Images are orientation-corrected and re-encoded as JPEG at up to 1800 pixels. Limits include 30 image submissions per minute per user, 100 sections, 500 ingredients, 100 distinct inline photos, 300 title characters and 500,000 characters per submitted field. History requests are limited to 500 versions and approximately 8 MB of serialized documents.

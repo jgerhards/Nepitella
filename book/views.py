@@ -23,16 +23,16 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, re_path
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .catalog import (
     catalog,
@@ -48,6 +48,7 @@ from .models import (
     AmountTerm,
     BackupSchedule,
     Format,
+    Ingredient,
     Language,
     Preferences,
     Recipe,
@@ -412,23 +413,30 @@ def home(r):
 @never_cache
 def photo(r, pk):
     pref, _ = Preferences.objects.get_or_create(user=r.user)
+    if not 0 < pk < 2**63:
+        raise Http404
     row = get_object_or_404(accessible(r, pref), pk=pk)
     if r.user.is_staff and not r.session.get("verified"):
         raise PermissionDenied
     if not row.image:
         raise PermissionDenied
-    return FileResponse(row.image.open(), content_type="image/jpeg")
+    try:
+        return FileResponse(row.image.open(), content_type="image/jpeg")
+    except FileNotFoundError as exc:
+        raise Http404 from exc
 
 
 def picture(upload):
     if upload.size > 8000000:
         raise ValueError
     with Image.open(upload, formats=["JPEG", "PNG", "WEBP"]) as img:
-        if img.width * img.height > 20000000:
+        if img.width * img.height > 20000000 or getattr(img, "is_animated", False):
             raise ValueError
         img.thumbnail((1800, 1800))
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        img.info.clear()
         buf = io.BytesIO()
-        img.convert("RGB").save(buf, "JPEG", quality=88)
+        img.save(buf, "JPEG", quality=88)
         return ContentFile(buf.getvalue(), name="photo.jpg")
 
 
@@ -547,10 +555,133 @@ def update_timers(request, action, rows):
     return JsonResponse(timer_state(pref))
 
 
+def bounded_rows(raw, limit):
+    rows = json.loads(raw)
+    if not isinstance(rows, list) or len(rows) > limit:
+        raise ValueError
+    for row in rows:
+        if not isinstance(row, dict) or len(row) > 24:
+            raise ValueError
+        for key, value in row.items():
+            if (
+                key == "labels"
+                and isinstance(value, list)
+                and len(value) <= 21
+                and all(isinstance(v, str) and len(v) <= 80 for v in value)
+            ):
+                continue
+            if len(key) > 64 or (
+                not isinstance(value, str)
+                and not (key in ("order", "n") and type(value) in (float, int))
+                and not (key == "autoUnit" and type(value) is bool)
+            ):
+                raise ValueError
+            if isinstance(value, str) and ("\x00" in value or len(value) > 120000):
+                raise ValueError
+    return rows
+
+
+def validate_document(raw):
+    data = json.loads(raw)
+    if (
+        not isinstance(data, dict)
+        or len(data) > 64
+        or any(
+            len(k) > 64
+            or k in ("__proto__", "constructor", "prototype")
+            or not isinstance(v, str)
+            or "\x00" in k + v
+            for k, v in data.items()
+        )
+    ):
+        raise ValueError
+    for key, limit in (
+        ("title", 300),
+        ("description", 8000),
+        ("tags", 4096),
+        ("category", 8192),
+    ):
+        if len(data.get(key, "")) > limit:
+            raise ValueError
+    if data.get("sections"):
+        sections = bounded_rows(data["sections"], 100)
+        if any(
+            not isinstance(row.get("value", ""), str)
+            or not isinstance(row.get("name", ""), str)
+            or any(len(line) > 8192 for line in row.get("value", "").splitlines())
+            for row in sections
+        ):
+            raise ValueError
+    ingredients = data.get("ingredients", "")
+    if ingredients.lstrip().startswith("["):
+        entries = bounded_rows(ingredients, 500)
+        if any(
+            len(str(v)) > 2000
+            for entry in entries
+            for key, v in entry.items()
+            if key != "labels"
+        ):
+            raise ValueError
+    elif len(ingredients.splitlines()) > 500:
+        raise ValueError
+    if any(
+        len(line) > 8192
+        for key, value in data.items()
+        if key not in ("sections", "ingredients")
+        for line in value.splitlines()
+    ):
+        raise ValueError
+    json.dumps(data, ensure_ascii=False).encode()
+    return data
+
+
+def check_photos(r, rows, data):
+    pattern = r"!\[photo\]\(([0-9a-f-]{36})\)"
+    refs = set(re.findall(pattern, "\n".join(data.values())))
+    if data.get("sections"):
+        for section in json.loads(data["sections"]):
+            refs.update(re.findall(pattern, section.get("value", "")))
+
+    if len(refs) > 100:
+        raise ValueError
+    missing = refs - set(r.session.get("uploads", []))
+    if missing:
+        for doc in rows.values_list("data", flat=True).iterator():
+            missing.difference_update(re.findall(pattern, "\n".join(doc.values())))
+            if not missing:
+                break
+        if missing:
+            raise PermissionDenied
+    return refs
+
+
 @login_required
 @require_POST
-@transaction.atomic
+@never_cache
 def api(r):
+    try:
+        if any(
+            len(values) != 1 or "\x00" in values[0] or len(values[0]) > 500000
+            for _, values in r.POST.lists()
+        ):
+            raise ValueError
+        if r.POST.get("action") not in ("revoke_session", "stop_timer"):
+            for key in ("id", "form", "copyFrom", "version", "copyVersion"):
+                if r.POST.get(key) and not re.fullmatch("[0-9]{1,18}", r.POST[key]):
+                    raise ValueError
+        if r.FILES and (
+            r.POST.get("action") not in ("save", "paste") or set(r.FILES) != {"image"}
+        ):
+            raise ValueError
+        return apply_request(r)
+    except (ValueError, KeyError, RecursionError, OverflowError):
+        return HttpResponse("Check the submitted fields and sizes.", status=400)
+    except IntegrityError:
+        return HttpResponse("Conflicting change. Refresh and retry.", status=409)
+
+
+@transaction.atomic
+def apply_request(r):
     user = r.user
     pref, _ = Preferences.objects.get_or_create(user=user)
     if user.is_staff and not r.session.get("verified"):
@@ -713,6 +844,8 @@ def api(r):
     if action == "ingredient":
         if not manager:
             raise PermissionDenied
+        if not r.POST.get("id") and Ingredient.objects.count() >= 2000:
+            return HttpResponse("Ingredient dictionary limit reached.", status=400)
         return edit_ingredient(r)
     if action == "amount_term":
         if not manager:
@@ -745,6 +878,8 @@ def api(r):
                 )
             # Limit regex complexity before patterns reach any browser.
             parts = term.split("|") if pattern else [term]
+            if len(parts) > 12 or (not key and AmountTerm.objects.count() >= 1000):
+                raise ValueError
             if (
                 not 1 <= len(term) <= 60
                 or term.count("?") > 6
@@ -858,6 +993,13 @@ def api(r):
         template.current = False
         template.save(update_fields=["current"])
         return ok
+    if action == "paste" or (action == "save" and "image" in r.FILES):
+        bucket = f"image-{user.pk}-{int(time.time()) // 60}"
+        attempt_key(bucket)
+        if not cache.add(bucket, 1, 65) and cache.incr(bucket) > 30:
+            return HttpResponse(
+                "Image upload limit reached. Try again shortly.", status=429
+            )
     if action == "paste":
         try:
             photo_file = picture(r.FILES["image"])
@@ -872,7 +1014,9 @@ def api(r):
     if action == "format":
         name = r.POST.get("name", "").strip()
         try:
-            fields = json.loads(r.POST["fields"])
+            fields = bounded_rows(r.POST["fields"], 100)
+            if len(r.POST.get("description", "")) > 8000:
+                raise ValueError
             if (
                 not name
                 or len(name) > 100
@@ -881,6 +1025,7 @@ def api(r):
                 or not all(
                     isinstance(f, dict)
                     and isinstance(f.get("name"), str)
+                    and len(f["name"]) <= 150
                     and f["name"].strip()
                     and f.get("type")
                     in (
@@ -892,6 +1037,7 @@ def api(r):
                         "ingredients",
                     )
                     and isinstance(f.get("description"), str)
+                    and len(f["description"]) <= 4000
                     and isinstance(f.get("prompt", ""), str)
                     for f in fields
                 )
@@ -951,15 +1097,20 @@ def api(r):
             row = get_object_or_404(rows, pk=row.parent_id)
             versions.append(row.data)
         doc = row.data
-        for rev in row.revision_set.order_by("-id"):
+        size = 0
+        for rev in row.revision_set.order_by("-id").iterator():
             doc = jsonpatch.apply_patch(doc, json.loads(zlib.decompress(rev.patch)))
+            size += len(json.dumps(doc))
+            if size > 8000000 or len(versions) >= 500:
+                return HttpResponse("History exceeds the display limit.", status=400)
             versions.append(doc)
         return JsonResponse({"versions": versions})
     if action != "save":
         raise PermissionDenied
-    data = json.loads(r.POST["data"])
-    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
-        raise PermissionDenied
+    if any(r.POST.get(k) not in ("yes", "no") for k in ("publish", "private")):
+        raise ValueError
+    data = validate_document(r.POST["data"])
+    refs = check_photos(r, rows, data)
     lock_catalog()
     if not normalize_recipe(data, rows):
         return HttpResponse(
@@ -1034,9 +1185,24 @@ def api(r):
     row.data = data
     row.version += 1
     row.save()
+    if refs:
+        r.session["uploads"] = [
+            x for x in r.session.get("uploads", []) if x not in refs
+        ]
     if draft:
         draft.delete()
     return JsonResponse(serialize(row, user))
+
+
+def asset(request, name):
+    if name not in ("appearance.js", "locale.js", "client.js", "app.css"):
+        raise Http404
+    response = FileResponse(
+        (Path(__file__).parent.parent / name).open("rb"),
+        content_type="text/css" if name.endswith(".css") else "text/javascript",
+    )
+    response["Cache-Control"] = "no-cache"
+    return response
 
 
 def logo(request, vector=False):
@@ -1060,6 +1226,7 @@ PAGE_PATH = (
 )
 
 urlpatterns = [
+    path("assets/<str:name>", asset),
     re_path("^" + PAGE_PATH[1:] + "$", home),
     path("logo.svg", logo, {"vector": True}),
     path("flower.png", logo),
@@ -1071,15 +1238,29 @@ urlpatterns = [
 ]
 
 
+def server_error(request):
+    return HttpResponse(
+        "Unable to complete the request. Please try again.",
+        status=500,
+        content_type="text/plain",
+    )
+
+
+handler500 = server_error
+
+
 def browser_policy(get_response):
     def respond(request):
-        response = get_response(request)
-        # Existing templates use inline handlers and styles. Block third-party
-        # resources, framing, plugins and off-site form submissions.
+        length = request.META.get("CONTENT_LENGTH") or "0"
+        if not re.fullmatch("[0-9]{1,10}", length) or int(length) > 9000000:
+            response = HttpResponse("Request too large.", status=413)
+        else:
+            response = get_response(request)
+        response["Cross-Origin-Resource-Policy"] = "same-origin"
         response["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
             "form-action 'self'; object-src 'none'; img-src 'self' data: blob:; "
-            "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+            "script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'"
         )
         response["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         return response

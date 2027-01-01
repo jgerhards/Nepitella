@@ -2,9 +2,11 @@
 
 ## Priority issues
 
+- [ ] Add paginated history for recipes exceeding the single-response version or size limit.
+
 - [ ] Provision and refresh an extended offline breached-password index on the future deployment host.
 
-- [ ] Prepare isolated stable and demo deployments, trusted public HTTPS, external security review and a setup wizard. Keep the existing deployment private.
+- [ ] Prepare isolated stable and demo deployments, request and connection limits at the proxy, trusted public HTTPS, external security review and a setup wizard. Keep the existing deployment private.
 - [ ] Collect localized homepage release notes automatically for each development-to-stable merge and enforce coverage for all interface languages.
 
 - [ ] [#47 Redesign category selection in the recipe editor](https://github.com/jgerhards/Nepitella/issues/47). Near-term priority. Make choosing multiple nested paths easier on desktop and mobile.

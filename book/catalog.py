@@ -195,12 +195,18 @@ def edit_catalog(request, rows):
         return bad
     try:
         choices = json.loads(post.get("choices", "[]"))
-        if not isinstance(choices, list) or not all(
-            isinstance(item, dict)
-            and type(item.get("id")) is int
-            and type(item.get("version")) is int
-            and item.get("choice") in ("keep", "delete")
-            for item in choices
+        if (
+            not isinstance(choices, list)
+            or len(choices) > 500
+            or not all(
+                isinstance(item, dict)
+                and type(item.get("id")) is int
+                and 0 < item["id"] < 2**63
+                and type(item.get("version")) is int
+                and 0 <= item["version"] < 2**31
+                and item.get("choice") in ("keep", "delete")
+                for item in choices
+            )
         ):
             return bad
         selected = {item["id"]: item for item in choices}
