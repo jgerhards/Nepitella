@@ -11,13 +11,30 @@
 - [ ] [#23 Configure backups and verify restores](https://github.com/jgerhards/Nepitella/issues/23)
 - [ ] [#32 Control recipe visibility with user groups](https://github.com/jgerhards/Nepitella/issues/32). Enforce access consistently for search, direct links, photos and exports.
 
-## Recipe authoring and discovery
+## Personal collections
+
+- [ ] Let users create their own named recipe groups, such as “Spanish night” with sangria and paella. Keep these separate from shared categories.
+- [ ] Give each user a “Want to try” list separate from favorites.
 
 - [ ] Let each user mark and unmark favorite recipes and browse their favorites.
+
+## Recipe authoring and discovery
+
+- [ ] Add a special ingredients-only recipe type for marinades and similar recipes. Allow blank or descriptive amounts such as “many” or “a little”, skip numeric scaling for those entries and require no instructions.
+- [ ] Search and filter visible recipes by author.
+- [ ] [#56 Copy and track](https://github.com/jgerhards/Nepitella/issues/56). Notify users of changes to the original so they can decide what to incorporate without losing their own edits.
 
 - [ ] [#50 Compare two recipe versions](https://github.com/jgerhards/Nepitella/issues/50)
 
 - [ ] Support named subsections within a single Instructions field. Preserve step order and subsection headings in the editor, recipe view and guided cooking.
+
+## Accounts and operations
+
+- [ ] Distinguish full visitors from restricted visitors who can only see recipes explicitly shared with them. Cover all access paths in [#32](https://github.com/jgerhards/Nepitella/issues/32). Decide separately whether to support share links.
+- [ ] Deactivate and reactivate accounts. Block sign-in and existing sessions while inactive, then restore access with favorites, lists and preferences intact.
+- [ ] Keep recipe author attribution after account deletion. Preserve the display credit independently of login details.
+- [ ] Support hardware security keys for sign-in alongside the work in [#22](https://github.com/jgerhards/Nepitella/issues/22).
+- [ ] Add a rolling event log for sign-in failures, account and permission changes, destructive actions and backup failures. Proposed limits are 14 days and 10 MiB total, whichever is reached first. Restrict access to administrators, omit credentials, recipe content and browsing activity, and test expiry and rotation.
 
 ## Other open work
 
@@ -30,7 +47,7 @@
 - [ ] Improve multiword and fractional ingredient recognition. Add stable allocation IDs, rational scaling, compatible unit conversion, server checks and review for ambiguous mentions.
 - [ ] Suggest reusable ingredient notes and separate emphasis suggestions for temperatures.
 - [ ] Offer scaled recipe alternatives when whole ingredients prevent scaling.
-- [ ] Add shopping lists and print layouts.
+- [ ] Add print-friendly recipe layouts and generate one shopping list from multiple recipes, using selected portions and combining compatible amounts.
 - [ ] Add portable recipe import and export with images.
 - [ ] Add browser regression coverage for clipboard, undo, timers, touch cooking and real-device preferences. Test keyboard and screen-reader access.
 - [ ] Migrate legacy plain-text timers with user review.
