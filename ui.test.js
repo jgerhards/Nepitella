@@ -1292,12 +1292,21 @@ test("Home personalizes latest visible recipes and resumes cooking", async (t) =
     /Apple.*Tart.*By Sam/,
   );
   assert.doesNotMatch(d.querySelector("#homeContent").textContent, /Secret/);
+  const checkColumns = () => {
+    const lists = d.querySelector(".homeLinks").parentElement;
+    const cooking = d.querySelector(".resumeCard").parentElement;
+    assert.notEqual(lists, cooking);
+    assert.ok(lists.querySelector(".latest"));
+    assert.ok(cooking.querySelector(".updates"));
+  };
+  checkColumns();
   await d.querySelector("#resumeCooking").onclick();
   assert.equal(d.querySelector("#portions").value, "3");
   assert.match(d.querySelector("#guided").textContent, /Step 2/);
   w.fixture.rows[0].version++;
   await w.api.library(false, true);
   assert.equal(d.querySelector("#resumeCooking"), null);
+  checkColumns();
   w.fixture.rows = [];
   await w.api.library(false, true);
   assert.doesNotMatch(d.querySelector("#homeContent").textContent, /Pear/);
