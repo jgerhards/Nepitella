@@ -1,5 +1,6 @@
 let german = document.documentElement.lang === "de";
 const translations = {
+  "Logged in as": "Angemeldet als",
   "Check the submitted fields and sizes.":
     "Prüfe die eingegebenen Felder und ihre Länge.",
   "Conflicting change. Refresh and retry.":

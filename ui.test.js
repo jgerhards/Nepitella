@@ -16,7 +16,7 @@ const waitFor = async (condition) => {
 };
 function editor(t) {
   const dom = new JSDOM(
-    "<div id=app></div><nav id=nav></nav><form id=globalSearch><input id=headerQuery><button></button></form><div id=accountMenu></div><div id=alert></div><div id=clock></div>",
+    "<div id=app></div><small id=signedIn data-username=reader></small><nav id=nav></nav><form id=globalSearch><input id=headerQuery><button></button></form><div id=accountMenu></div><div id=alert></div><div id=clock></div>",
     {
       runScripts: "outside-only",
       pretendToBeVisual: true,
@@ -1270,9 +1270,12 @@ test("Reader history opens the selected revision in the editor for maintainers o
 test("Home personalizes latest visible recipes and resumes cooking", async (t) => {
   const { w, d } = await treeFixture(t);
   w.fixture.offset = 0;
+  await w.api.library();
   await w.api.preferences();
+  assert.equal(d.querySelector("#signedIn bdi").textContent, "reader");
   d.querySelector("#displayName").value = " Alex ";
   await w.api.savePrefs();
+  assert.equal(d.querySelector("#signedIn bdi").textContent, "Alex");
   w.fixture.rows[0].data.steps = "Mix. Bake. Serve.";
   w.fixture.rows.push(
     {
