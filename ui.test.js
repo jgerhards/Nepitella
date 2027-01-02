@@ -6,6 +6,8 @@ const appearance = readFileSync("appearance.js", "utf8");
 const source =
   appearance +
   "\n" +
+  readFileSync("demo.js", "utf8") +
+  "\n" +
   readFileSync("client.js", "utf8").replace(/startApp\(\);\s*$/, "");
 const waitFor = async (condition) => {
   for (let i = 0; i < 100; i++) {
@@ -1813,4 +1815,18 @@ test("Editor toolbar uses delegated formatting and undo actions", async (t) => {
   assert.equal(field.value, "**hello**");
   assert.equal(d.querySelector("[onclick],[onmousedown],[onfocus]"), null);
   assert.equal(d.querySelector("#undoRecipe").dataset.action, "undo");
+});
+
+test("Only the demo extension can add a reset action", async (t) => {
+  const w = editor(t);
+  w.fixture.canReset = true;
+  await w.api.management();
+  assert.ok(w.document.querySelector('[data-action="resetDemo"]'));
+  delete w.cookbookTools;
+  await w.api.management();
+  assert.equal(w.document.querySelector('[data-action="resetDemo"]'), null);
+  assert.doesNotMatch(
+    readFileSync("client.js", "utf8"),
+    /demo_reset|resetDemo/,
+  );
 });

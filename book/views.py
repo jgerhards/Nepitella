@@ -34,6 +34,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from PIL import Image, ImageOps
 
+from . import edition
 from .catalog import (
     catalog,
     duplicate_title,
@@ -43,7 +44,7 @@ from .catalog import (
     title_taken,
 )
 from .lists import edit_lists, list_data, valid_feature
-from .management_api import can_reset, edit_ingredient, ingredients
+from .management_api import edit_ingredient, ingredients
 from .models import (
     AmountTerm,
     BackupSchedule,
@@ -406,7 +407,14 @@ def serialize(row, user):
 @never_cache
 def home(r):
     pref, _ = Preferences.objects.get_or_create(user=r.user)
-    return render(r, "home.html", {"language": pref.language})
+    return render(
+        r,
+        "home.html",
+        {
+            "language": pref.language,
+            "extension": edition.ASSET if settings.DEMO_RESET else None,
+        },
+    )
 
 
 @login_required
@@ -687,7 +695,7 @@ def apply_request(r):
     if user.is_staff and not r.session.get("verified"):
         raise PermissionDenied
     action = r.POST["action"]
-    if action in ("account", "backup_schedule", "demo_reset"):
+    if action in ("account", "backup_schedule", *edition.ACTIONS):
         if not user.is_staff or not (
             user.is_superuser or (action == "account" and pref.manager)
         ):
@@ -706,7 +714,7 @@ def apply_request(r):
             }
         )
     if (
-        action in ("account", "backup_schedule", "demo_reset", "revoke_session")
+        action in ("account", "backup_schedule", *edition.ACTIONS, "revoke_session")
         and time.time() - r.session.get("fresh", 0) > 300
     ):
         return HttpResponse(status=428)
@@ -767,7 +775,7 @@ def apply_request(r):
                 "hasAuthenticator": bool(pref.secret),
                 "displayName": user.first_name,
                 "ingredients": ingredients(),
-                "canReset": can_reset(r),
+                **edition.flags(r),
                 "backupHour": (
                     BackupSchedule.objects.get_or_create(pk=1)[0].hour
                     if user.is_staff and user.is_superuser
@@ -831,12 +839,8 @@ def apply_request(r):
             return HttpResponse("Invalid backup hour.", status=400)
         BackupSchedule.objects.update_or_create(pk=1, defaults={"hour": int(hour)})
         return ok
-    if action == "demo_reset":
-        if not can_reset(r):
-            raise PermissionDenied
-        from .demo_reset import reset_demo
-
-        return reset_demo(r)
+    if action in edition.ACTIONS:
+        return edition.ACTIONS[action](r)
     if action == "catalog":
         if not manager:
             raise PermissionDenied
@@ -1195,7 +1199,12 @@ def apply_request(r):
 
 
 def asset(request, name):
-    if name not in ("appearance.js", "locale.js", "client.js", "app.css"):
+    if name != edition.ASSET and name not in (
+        "appearance.js",
+        "locale.js",
+        "client.js",
+        "app.css",
+    ):
         raise Http404
     response = FileResponse(
         (Path(__file__).parent.parent / name).open("rb"),

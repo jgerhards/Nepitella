@@ -30,7 +30,7 @@ function runButton(button) {
     languages,
     edit,
     templates,
-    resetDemo,
+    ...window.cookbookTools?.actions,
     management,
     addLanguage,
     account,
@@ -1821,55 +1821,7 @@ async function management() {
     "</h1><div class=managementLinks>" +
     managementLinks() +
     "</div>" +
-    (state.canReset
-      ? "<section><h2>" +
-        translate("Demo") +
-        "</h2>" +
-        btn(translate("Reset all"), "resetDemo") +
-        "</section>"
-      : "");
-}
-async function resetDemo() {
-  if (!state.canReset) return;
-  if (
-    !(await ask(
-      translate(
-        "Reset all? This deletes all local backups, recipes, drafts, photos, templates, dictionaries and other accounts.",
-      ),
-    ))
-  )
-    return;
-  const first = await post("demo_reset", { stage: "first" });
-  if (
-    !(await ask(
-      translate(
-        "Backups will also be lost. This cannot be undone. Only the initial admin account and built-in interface languages remain. Continue?",
-      ),
-    ))
-  )
-    return;
-  const second = await post("demo_reset", {
-    stage: "second",
-    token: first.token,
-  });
-  formDialog(
-    "Reset all",
-    input("resetWord", translate("Type reset to confirm.")),
-    "Reset all",
-    async () => {
-      const confirmation = val("resetWord");
-      if (confirmation !== "reset") throw Error("Type reset to confirm.");
-      await post("demo_reset", {
-        stage: "finish",
-        token: second.token,
-        confirmation,
-      });
-      localStorage.removeItem("sound");
-      localStorage.removeItem("timers");
-      localStorage.removeItem("split");
-      location.reload();
-    },
-  );
+    (window.cookbookTools?.section(state, btn, translate) || "");
 }
 function dictionaryList(entries, key, label, render) {
   const host = el("dictionaryRows"),

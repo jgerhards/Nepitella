@@ -1,8 +1,17 @@
 import os
 import re
+import sys
 from pathlib import Path
 
-SECRET_KEY = os.environ["SECRET_KEY"]
+from book.deployment import runtime
+
+DEPLOYMENT = runtime(
+    os.environ,
+    Path(__file__).with_name("demo.js").is_file(),
+    Path("/run/secrets"),
+    sys.argv,
+)
+SECRET_KEY = DEPLOYMENT["key"] if DEPLOYMENT else os.environ["SECRET_KEY"]
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", os.environ.get("COOKBOOK_HOST", "localhost")]
 ROOT_URLCONF = "book.views"
 INSTALLED_APPS = [
@@ -25,8 +34,12 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": "postgres",
-        "USER": os.getenv("DB_USER", "nepitella_app"),
-        "PASSWORD": os.environ["APP_PASSWORD"],
+        "USER": DEPLOYMENT["role"]
+        if DEPLOYMENT
+        else os.getenv("DB_USER", "nepitella_app"),
+        "PASSWORD": DEPLOYMENT["password"]
+        if DEPLOYMENT
+        else os.environ["APP_PASSWORD"],
         "HOST": "db",
     }
 }
@@ -82,3 +95,12 @@ if os.getenv("BREACHED_PASSWORD_FILE"):
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 80
 DATA_UPLOAD_MAX_NUMBER_FILES = 1
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+
+if DEPLOYMENT:
+    CACHES["default"]["LOCATION"] = "/run/transient/limits"
+    ALLOWED_HOSTS = [DEPLOYMENT["host"]]
+    CSRF_TRUSTED_ORIGINS = ["https://" + DEPLOYMENT["host"]]
+    SESSION_COOKIE_NAME = "__Host-" + DEPLOYMENT["profile"] + "-session"
+    CSRF_COOKIE_NAME = "__Host-" + DEPLOYMENT["profile"] + "-csrf"
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    DEBUG = False

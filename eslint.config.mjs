@@ -4,7 +4,17 @@ import globals from "globals";
 export default [
   js.configs.recommended,
   {
-    files: ["client.js", "locale.js", "appearance.js"],
+    files: ["demo.js"],
+    languageOptions: {
+      globals: Object.fromEntries(
+        "translations state ask translate post formDialog input val"
+          .split(" ")
+          .map((key) => [key, "readonly"]),
+      ),
+    },
+  },
+  {
+    files: ["client.js", "demo.js", "locale.js", "appearance.js"],
     languageOptions: {
       sourceType: "script",
       globals: { ...globals.browser, find: "off" },

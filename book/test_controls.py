@@ -288,7 +288,7 @@ class ControlTests(TestCase):
 
     @override_settings(DEMO_RESET=True)
     def test_missing_demo_module_disables_reset(self):
-        with patch("book.management_api.Path.is_file", return_value=False):
+        with patch("book.demo_reset.Path.is_file", return_value=False):
             self.assertFalse(self.api("load").json()["canReset"])
             self.assertEqual(self.api("demo_reset", stage="first").status_code, 403)
 
@@ -531,3 +531,26 @@ class ControlTests(TestCase):
                 secure=True,
             )
             self.assertEqual(response.url, expected)
+
+
+class InitialAdminTests(TestCase):
+    @override_settings(DEPLOYMENT={"profile": "stable"})
+    def test_first_admin_and_repeated_setup(self):
+        from deploy.admin import bootstrap
+
+        with (
+            patch(
+                "deploy.admin.Path.read_text",
+                return_value='{"username":"cook","profile":"stable","language":"de"}',
+            ),
+            patch(
+                "deploy.admin.getpass.getpass", return_value="lemons from my garden"
+            ) as ask,
+        ):
+            bootstrap()
+            bootstrap()
+            self.assertEqual(ask.call_count, 2)
+            user = User.objects.get()
+            self.assertTrue(user.is_superuser)
+            self.assertEqual(user.preferences.language, "de")
+            self.assertFalse(user.preferences.secret)
