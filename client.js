@@ -941,7 +941,16 @@ function securityDialog(enroll = false) {
   };
   dialog.showModal();
 }
+function showIdentity() {
+  const label = el("signedIn");
+  if (!label) return;
+  const name = document.createElement("bdi");
+  name.textContent = state.displayName?.trim() || label.dataset.username;
+  name.title = name.textContent;
+  label.replaceChildren(translate("Logged in as"), name);
+}
 function renderNavigation() {
+  showIdentity();
   const nav = el("nav");
   nav.replaceChildren();
   function menu(key, label, view, actions) {
@@ -5075,6 +5084,7 @@ async function persistPreferences() {
     featuredList,
   });
   state.displayName = name.trim();
+  showIdentity();
   state.featuredList = featuredList;
   if (el("displayName") && val("displayName") === name)
     el("displayName").value = state.displayName;

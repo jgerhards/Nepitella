@@ -47,6 +47,7 @@ class ControlTests(TestCase):
     def test_tls_csrf_and_staff_verification(self):
         self.assertEqual(self.client.get("/").status_code, 301)
         response = self.client.get("/", secure=True)
+        self.assertContains(response, 'data-username="admin"')
         self.assertIn("frame-ancestors 'none'", response["Content-Security-Policy"])
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         client = Client(enforce_csrf_checks=True)
