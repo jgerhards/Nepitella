@@ -181,23 +181,11 @@ const translations = {
   Dark: "Dunkel",
   Light: "Hell",
   "Management menu": "Verwaltungsmenü",
-  "Backup service unavailable or busy. Nothing was reset.":
-    "Backup-Dienst nicht verfügbar oder beschäftigt. Nichts wurde zurückgesetzt.",
-  "Demo data reset, but backup deletion could not be verified. Check the backup service.":
-    "Demodaten zurückgesetzt. Löschen der Backups konnte nicht bestätigt werden. Bitte Backup-Dienst prüfen.",
   "Ingredient dictionary": "Zutatenwörterbuch",
   "Aliases separated by commas": "Alternative Namen mit Komma trennen",
   "Default unit": "Standardeinheit",
   Dictionaries: "Wörterbücher",
   Amounts: "Mengen",
-  "Reset all": "Alles zurücksetzen",
-  "Reset all? This deletes all local backups, recipes, drafts, photos, templates, dictionaries and other accounts.":
-    "Alles zurücksetzen? Alle lokalen Backups, Rezepte, Entwürfe, Fotos, Vorlagen, Wörterbücher und anderen Konten werden gelöscht.",
-  "Backups will also be lost. This cannot be undone. Only the initial admin account and built-in interface languages remain. Continue?":
-    "Auch die Backups gehen verloren. Dies kann nicht rückgängig gemacht werden. Nur das ursprüngliche Administratorkonto und die integrierten Sprachen bleiben erhalten. Fortfahren?",
-  "Type reset to confirm.": "Zur Bestätigung reset eingeben.",
-  "Reset expired. Start again.":
-    "Bestätigung abgelaufen. Bitte erneut beginnen.",
   "Invalid ingredient.": "Ungültige Zutat.",
   "Ingredient name or alias already in use.":
     "Name oder Alias wird bereits verwendet.",

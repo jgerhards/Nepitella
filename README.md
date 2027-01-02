@@ -248,3 +248,7 @@ After database migrations, run `bash provision.sh` before starting the web servi
 Use the bundled same-origin scripts and stylesheet. Serve the assets path through the application with its original content types. The browser policy disallows inline scripts, HTML event handlers, inline styles and third-party scripts.
 
 Uploads accept one static JPEG, PNG or WebP up to 8 MB and 20 megapixels per request. Images are orientation-corrected and re-encoded as JPEG at up to 1800 pixels. Limits include 30 image submissions per minute per user, 100 sections, 500 ingredients, 100 distinct inline photos, 300 title characters and 500,000 characters per submitted field. History requests are limited to 500 versions and approximately 8 MB of serialized documents.
+
+## Future deployment kit
+
+Use [the deployment guide](deploy/README.md) for a separate installation. The existing private quick start above remains unchanged. From the repository root, `python3 -m deploy.setup --help` describes the offline wizard. The wizard generates files only and defaults to private stable access. It cannot start a server or change routing.

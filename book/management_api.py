@@ -1,6 +1,3 @@
-from pathlib import Path
-
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -54,15 +51,3 @@ def edit_ingredient(request):
         except IntegrityError:
             return HttpResponse("Ingredient name or alias already in use.", status=409)
     return JsonResponse({"ingredients": ingredients()})
-
-
-def can_reset(request):
-    user = request.user
-    return bool(
-        settings.DEMO_RESET
-        and Path(__file__).with_name("demo_reset.py").is_file()
-        and user.pk == 1
-        and user.is_staff
-        and user.is_superuser
-        and request.session.get("verified")
-    )

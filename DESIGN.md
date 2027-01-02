@@ -83,3 +83,11 @@ All roles must verify TOTP. A recovery code and password authorize a five-minute
 The web process serves four allowlisted local assets. Commands from generated markup use a closed dispatch table. Keep untrusted strings in textContent or escaped text and attributes. API validation surrounds the atomic operation so malformed inputs and database conflicts roll back before the response. Referenced inline photos must already belong to a visible recipe or the current upload session. The session grant expires on save. Authenticated API responses are not cacheable.
 
 New database objects require explicit grants in runtime-grants.sql. Only the demo role profile can delete user records. Preserve normal item deletion in both profiles. PostgreSQL statement, lock and idle transaction limits bound individual database operations. Before a public release, also enforce request and connection limits at the reverse proxy.
+
+## Prepared deployments
+
+The generator in deploy/setup.py produces independent Compose projects. A third, optional ingress project reaches each web service through a dedicated named volume holding only a Unix socket. The edge has no connection to either database network. The host and Docker administrators remain trusted. The web process checks the socket, exact host and HTTPS metadata before Django handles a proxied request. The private legacy worker remains the default outside this mode. Cookies have deployment-specific host-only names.
+
+Build target profile0 keeps book/edition.py with empty extensions. Only profile1 installs demo_edition.py in its place and adds demo.js, the reset handlers and helper IPC directory. The checks image inherits the demo extensions so isolated tests can exercise them. Never publish the checks target. The deployment generator requires distinct, digest-pinned images. Only a short-lived migration service gets the database administrator secret. The ordinary web process has the application-role secret. Re-provision grants after migrations.
+
+Run the offline generator tests from the project root with python3 -m unittest book.test_deployment. Check Docker Compose rendering without starting services. The setup wizard and host initialization are intentionally separate so generating a deployment plan cannot deploy or migrate anything.

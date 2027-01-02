@@ -9,7 +9,6 @@ from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 
 from . import backup_reset
-from .management_api import can_reset
 from .models import (
     AmountTerm,
     CatalogEntry,
@@ -21,6 +20,18 @@ from .models import (
     RecipeList,
     User,
 )
+
+
+def can_reset(request):
+    user = request.user
+    return bool(
+        settings.DEMO_RESET
+        and Path(__file__).with_name("demo_reset.py").is_file()
+        and user.pk == 1
+        and user.is_staff
+        and user.is_superuser
+        and request.session.get("verified")
+    )
 
 
 def reset_demo(request):

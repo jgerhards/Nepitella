@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "lint": "eslint . --max-warnings 0",
-    "format:check": "prettier --check client.js locale.js appearance.js check.js ui.test.js eslint.config.mjs",
+    "format:check": "prettier --check client.js demo.js locale.js appearance.js check.js ui.test.js eslint.config.mjs",
     "test": "node check.js && node --test ui.test.js"
   },
   "devDependencies": {
